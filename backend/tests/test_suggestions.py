@@ -64,7 +64,7 @@ RULE_OUTPUT = {
     RULES["akthar"]["rule_id"]: (
         rule_module.get_akthar_suggestion,
         rule_module.get_akthar_explanation,
-        ["هذا هو الحل الأكثر فاعلية", "هو الأكثر رحمة بالناس"],
+        ["هذا هو الحل الأكثر وضوحا", "هو الأكثر رحمة بالناس"],
     ),
 }
 

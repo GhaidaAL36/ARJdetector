@@ -1,8 +1,26 @@
+import re
+
 from camel_tools.utils.dediac import dediac_ar
 
 WEAK_LETTERS = ["و", "ي", "ء"]
 SHADDA = "ّ"
 HAMZA_FORMS = "ءأإآئؤ"
+
+#: How an indefinite accusative singular — a تمييز — ends in undiacritized
+#: text: the tanwīn fatḥ is written ا, and the other endings are ة, ء, ى.
+#: A fact about Arabic orthography, not a tunable list.
+TAMYIZ_ENDINGS = ("ا", "ة", "ء", "ى")
+
+#: `prc1` values that mean "no proclitic". Anything else in that slot is a
+#: preposition, and a تمييز cannot carry one.
+NO_PROCLITIC_VALUES = ("0", "na", "")
+
+#: The measure-II marker on a hollow root — تَفْعِيل of a و/ي middle radical,
+#: as in تطوير `تَ1ْوِي3` and تقييم `تَ1ْيِي3`. CAMeL does not always put it at
+#: the start: تتويج comes back `1َتْوِي3اً`, because the root's own ت takes the
+#: radical-1 slot and the measure prefix is written literally. So the marker is
+#: searched for anywhere in the pattern, not only at position 0.
+MEASURE_II_HOLLOW = re.compile(r"تْ(وِي|يِي)")
 
 VIII_INFIX_BY_RADICAL = {
     "ص": "ط",
@@ -81,7 +99,8 @@ def classify_measure(raw_pattern):
     return "I"
 
 
-def has_afal_form(raw_pattern, lex="", forced_lemmas=()):
+def has_afal_form(raw_pattern, lex="", forced_lemmas=(), surface="",
+                  no_afal_lemmas=(), proclitic="0"):
     """Can أفعل التفضيل be built from this word?
 
     `raw_pattern` must be the STILL-DIACRITIZED pattern. `classify_measure`
@@ -90,9 +109,47 @@ def has_afal_form(raw_pattern, lex="", forced_lemmas=()):
 
     `forced_lemmas` carries the measured exceptions: a form IV مصدر whose أفعل
     is attested anyway (أهمية -> أهمّ). Capped, and it only ever ADDS a flag.
+
+    `surface` is the ـية test: an abstract noun in ـية has no أفعل whatever its
+    measure reads. It must read the surface, not the lex — شعبية lemmatises to
+    `شعبي`, which does not end in ـية.
+
+    A م-initial pattern is اسم مفعول / اسم فاعل / مفاعلة, never a measure-I
+    مصدر, so it has no أفعل either: `مبيعا` is `مَ1ِي3ا`, not a مصدر at all.
+    Reading this off the PATTERN is what makes it safe — radicals appear there
+    as digits, so a literal م can only be a prefix, never a first radical.
+
+    `no_afal_lemmas` is the one list the shape tests cannot replace: a
+    measure-I تمييز that simply has no أفعل in use. عرضة and شهرة carry the
+    IDENTICAL pattern `1ُ2ْ3َةً` and get opposite verdicts, so nothing about the
+    form separates them. This list SILENCES, so a wrong entry is a missed
+    عرنجية — every entry must be Ghaida's verdict on a real sentence, never a
+    guess, and it is capped.
+
+    `proclitic` is the target's `prc1`: a تمييز cannot carry a preposition, so
+    بـ + نسبة in «الأقل بنسبة» is not one. The pos gate cannot see this —
+    `بنسبة` is an ordinary `noun`.
+
+    A تمييز is منصوب, and an indefinite accusative singular always shows its
+    ending in writing: ـاً -> ا, ـةً -> ة, ـاءً -> ء, ـىً -> ى. So a `surface`
+    ending in anything else is not a تمييز at all, and the trigger is an
+    ordinary comparative adjective — «النسخة الأقل غير المدمجة» is *the cheaper
+    version*, with no تفضيل construction in it.
     """
     if lex and lex in forced_lemmas:
         return True
+    if lex and lex in no_afal_lemmas:
+        return False
+    if surface and surface.endswith("ية"):
+        return False
+    if raw_pattern.startswith("م"):
+        return False
+    if proclitic not in NO_PROCLITIC_VALUES:
+        return False
+    if MEASURE_II_HOLLOW.search(raw_pattern):
+        return False
+    if surface and not surface.endswith(TAMYIZ_ENDINGS):
+        return False
     if not raw_pattern:
         #: no pattern is not evidence of measure I — `classify_measure` falls
         #: through to "I" on anything it does not recognise, including "".

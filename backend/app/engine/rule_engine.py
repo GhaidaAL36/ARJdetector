@@ -345,6 +345,7 @@ def find_akthar_matches(rules, whitelist, tokens, disambiguated, token_spans=Non
     blocking_lex = spec.get("blocking_prev_lex")
     overrides = whitelist.get("akthar") or {}
     forced_lemmas = overrides.get("forced_afal_lemmas", [])
+    no_afal_lemmas = overrides.get("no_afal_lemmas", [])
     matches = []
 
     for index, word in tokens:
@@ -364,7 +365,12 @@ def find_akthar_matches(rules, whitelist, tokens, disambiguated, token_spans=Non
             continue
 
         if not has_afal_form(
-            target_info["raw_pattern"], target_info["lex"], forced_lemmas
+            target_info["raw_pattern"],
+            target_info["lex"],
+            forced_lemmas,
+            tokens[target_index][1],
+            no_afal_lemmas,
+            target_info["prc1"],
         ):
             continue
 

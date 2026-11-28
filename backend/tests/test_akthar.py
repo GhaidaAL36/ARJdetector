@@ -33,7 +33,7 @@ import pytest
 
 from app.config import rules_path, whitelist_path
 from app.engine.analysis import UNANALYSED
-from app.engine.morphology import has_afal_form
+from app.engine.morphology import classify_measure, has_afal_form
 from app.engine.rule import (
     is_akthar_blocked,
     is_akthar_trigger,
@@ -217,7 +217,7 @@ def test_the_finder_works_with_the_forced_list_empty():
 @pytest.mark.parametrize(
     "text, phrase",
     [
-        ("هذا هو الحل الأكثر فاعلية", "الأكثر فاعلية"),
+        ("هذا هو الحل الأكثر وضوحا", "الأكثر وضوحا"),
         ("هو الأكثر رحمة بالناس", "الأكثر رحمة"),
         ("هي الأكثر جمالا بين أخواتها", "الأكثر جمالا"),
         ("فالأكثر حكمة أن نصمت", "فالأكثر حكمة"),
@@ -284,12 +284,12 @@ def test_real_analyze_passes_the_other_lemma():
 
 
 def test_the_match_carries_the_rule_id_from_data():
-    found = akthar_matches("هذا هو الحل الأكثر فاعلية")
+    found = akthar_matches("هذا هو الحل الأكثر وضوحا")
     assert found and found[0]["rule"] == RULE_ID
 
 
 def test_the_spans_quote_the_flagged_text():
-    text = "هذا هو الحل الأكثر فاعلية"
+    text = "هذا هو الحل الأكثر وضوحا"
     found = akthar_matches(text)
     quoted = " ".join(text[s["start"] : s["end"]] for s in found[0]["spans"])
     assert quoted == found[0]["flagged_phrase"]
@@ -297,7 +297,7 @@ def test_the_spans_quote_the_flagged_text():
 
 def test_trigger_and_target_merge_into_one_span():
     """They are adjacent by construction, so the highlight is one run."""
-    found = akthar_matches("هذا هو الحل الأكثر فاعلية")
+    found = akthar_matches("هذا هو الحل الأكثر وضوحا")
     assert len(found[0]["spans"]) == 1
 
 
@@ -328,3 +328,259 @@ def test_the_messages_take_no_input():
 
     assert inspect.signature(get_akthar_suggestion).parameters == {}
     assert inspect.signature(get_akthar_explanation).parameters == {}
+
+
+""" the ـية test — Ghaida's ruling, 2026-11-28 """
+
+
+@pytest.mark.parametrize("surface", ["شعبية", "نموذجية", "جاذبية", "فعالية", "يسارية"])
+def test_an_abstract_noun_in_ya_has_no_afal_form(surface):
+    """Measured over every word judged so far: 14 of 14 correct, 0 real flags
+    lost, 104 of 839 corpus flags silenced. «الأكثر شعبية» has no «أشعب»."""
+    assert not has_afal_form("1َ2ْ3ِيَّةٍ", "شعبي", (), surface)
+
+
+def test_the_ya_test_reads_the_surface_not_the_lex():
+    """THE REASON IT TAKES A SURFACE. شعبية lemmatises to `شعبي`, which does not
+    end in ـية, so a lex-based test would miss exactly the words this is for."""
+    assert has_afal_form("1َ2ْ3َةٍ", "شعبي", ())           # no surface -> measure I
+    assert not has_afal_form("1َ2ْ3َةٍ", "شعبي", (), "شعبية")
+
+
+@pytest.mark.parametrize("lex", ["أهمية", "دراية"])
+def test_the_forced_list_outranks_the_ya_test(lex):
+    """Both exceptions end in ـية, so the order inside `has_afal_form` is what
+    keeps them flagging: forced list first, shape tests after."""
+    assert has_afal_form("تَ1ْ2ِي3اً", lex, [lex], lex)
+
+
+def test_a_word_not_in_ya_is_unaffected():
+    assert has_afal_form("1َ2ِ3ه", "وضوح", (), "وضوحا")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "الولايات المتحدة هي الأكثر نموذجية",
+        "هو العنصر الأكثر فعالية في توفير الأمن",
+        "وبرز قطاع النفط كالأكثر جاذبية لأولئك",
+        "الحزب الأكثر يسارية في البرلمان",
+    ],
+)
+def test_real_analyze_passes_an_abstract_noun_in_ya(text):
+    assert akthar_matches(text) == []
+
+
+@pytest.mark.parametrize("text", ["هو الأكثر دراية بالملف", "الخيار الأكثر أهمية"])
+def test_real_analyze_still_flags_the_two_exceptions(text):
+    assert akthar_matches(text)
+
+
+""" the data blocks — parameters only, and the list is capped """
+
+
+ALLOWED_SPEC_KEYS = {
+    "rule_id",
+    "trigger_lex",
+    "trigger_proclitic",
+    "blocking_prev_lex",
+}
+ALLOWED_OVERRIDE_KEYS = {"forced_afal_lemmas", "no_afal_lemmas"}
+
+#: CLAUDE.md's rule: every override list carries a hard numeric cap enforced by
+#: a failing test. Reaching it is a finding about the mechanism, not a reason to
+#: raise the number — the أفعل question must be answered by shape, not by a
+#: lexicon of words someone met.
+FORCED_LIST_CAP = 10
+
+#: The silencing list's cap. It is the one list here whose errors are MISSED
+#: عرنجية, so it may only ever hold a word Ghaida judged فصيح on a real
+#: sentence — never a word someone expects to be wrong. Eight of twenty are
+#: used; reaching twenty is a finding about the mechanism, the same rule v4's
+#: duty_nouns carries.
+NO_AFAL_LIST_CAP = 20
+
+
+def test_the_rule_block_holds_only_parameters():
+    """A new key cannot appear without being added here first, which is the
+    moment to ask whether it is a parameter or an answer."""
+    assert set(SPEC) == ALLOWED_SPEC_KEYS
+
+
+def test_the_override_block_holds_only_the_forced_list():
+    assert set(WHITELIST["akthar"]) == ALLOWED_OVERRIDE_KEYS
+
+
+def test_the_forced_list_is_capped():
+    forced = WHITELIST["akthar"]["forced_afal_lemmas"]
+    assert len(forced) <= FORCED_LIST_CAP, forced
+
+
+def test_the_forced_list_is_lex_keyed_and_carries_no_duplicates():
+    """Keyed by lex so one entry covers both spellings — أهمية / اهمية fold to
+    the same lemma, so a second row would be dead weight."""
+    forced = WHITELIST["akthar"]["forced_afal_lemmas"]
+    assert len(set(forced)) == len(forced)
+
+
+""" the م-shape test — Ghaida's ruling, 2026-11-28 """
+
+
+@pytest.mark.parametrize(
+    "raw_pattern, what",
+    [
+        ("مَ1ِي3ا", "اسم مفعول — مبيعا"),
+        ("مَوْ2ِ3َةَ", "an ordinary م-noun — موهبة"),
+        ("مُوا2اَة", "مفاعلة with a weak first radical — موالاة"),
+        ("مُ1َ2َّ3", "اسم مفعول of form II"),
+    ],
+)
+def test_a_mim_shaped_pattern_has_no_afal_form(raw_pattern, what):
+    """None of these is a measure-I مصدر, so none has an أفعل. Measured over
+    the corpus: 16 flags carry a م-shaped target across 3 words and not one is
+    judged عرنجي."""
+    assert not has_afal_form(raw_pattern), what
+
+
+def test_a_literal_mim_in_a_pattern_can_only_be_a_prefix():
+    """WHY THE TEST READS THE PATTERN, NOT THE SURFACE. Radicals appear in a
+    CAMeL pattern as digits, so a literal م there is never a first radical — the
+    same argument that lets v2 strip a literal ال from a pattern but never from
+    a surface spelling. A م-initial WORD whose م is a radical (ملء) keeps its
+    digit in the pattern and is unaffected."""
+    assert has_afal_form("1َ2ْ3")        # م as radical 1 -> still a مصدر
+    assert not has_afal_form("مَ1ْ2َ3")  # literal م -> a prefix
+
+
+@pytest.mark.parametrize(
+    "text", ["الكتاب الأكثر مبيعا في العالم", "الحزب الأكثر موالاة للنظام"]
+)
+def test_real_analyze_passes_a_mim_shaped_target(text):
+    assert akthar_matches(text) == []
+
+
+""" the accusative-ending test — Ghaida's ruling, 2026-11-28 """
+
+
+@pytest.mark.parametrize("surface", ["ضعفا", "شهرة", "ثراء", "غنى"])
+def test_an_accusative_tamyiz_is_kept(surface):
+    """ا for the tanwīn fatḥ, plus ة, ء, ى — every target the rule flags
+    correctly ends in one of the four."""
+    assert has_afal_form("1ُ2ْ3اً", "", (), surface)
+
+
+@pytest.mark.parametrize("surface", ["غير", "وعدم", "بفيروس", "نشاطابالصور"])
+def test_a_target_that_is_not_accusative_has_no_tamyiz(surface):
+    """«النسخة الأقل غير المدمجة» is *the cheaper version* — الأقل is an
+    ordinary comparative adjective and غير opens the next phrase, so there is
+    no تمييز for an أفعل to replace. Measured: this drops 7 flags in 300K and
+    1 in the core draw, all of them already judged false, and 0 real ones."""
+    assert not has_afal_form("1ُ2ْ3اً", "", (), surface)
+
+
+def test_real_analyze_passes_a_comparative_adjective_with_no_tamyiz():
+    assert akthar_matches("وستكون النسخة الأقل غير المدمجة بقارئ إسطوانات") == []
+
+
+""" the silencing list — the one thing no shape test can replace """
+
+
+NO_AFAL = WHITELIST["akthar"]["no_afal_lemmas"]
+
+
+@pytest.mark.parametrize("lex", ["عرضة", "حظ", "سنى", "خلل", "ضرر", "لعب", "بحث", "صراحة"])
+def test_a_listed_lemma_has_no_afal_form(lex):
+    """عرضة and شهرة carry the IDENTICAL pattern `1ُ2ْ3َةً` and get opposite
+    verdicts, so no shape test can separate them. Only a hand verdict can."""
+    assert not has_afal_form("1ُ2ْ3َةً", lex, (), "عرضة", NO_AFAL)
+
+
+def test_an_unlisted_lemma_with_the_same_pattern_still_flags():
+    """THE POINT OF THE LIST. Same pattern, not listed -> still flagged."""
+    assert has_afal_form("1ُ2ْ3َةً", "شهرة", (), "شهرة", NO_AFAL)
+
+
+def test_the_two_lists_are_disjoint():
+    """One adds a flag, the other removes one. A lemma in both would make the
+    order inside `has_afal_form` the only thing deciding, which is how a
+    bounded list turns into a muddle — v4 keeps result_nouns and duty_nouns
+    apart for the same reason."""
+    assert not set(NO_AFAL) & set(WHITELIST["akthar"]["forced_afal_lemmas"])
+
+
+def test_the_silencing_list_is_capped():
+    assert len(NO_AFAL) <= NO_AFAL_LIST_CAP, NO_AFAL
+
+
+def test_the_rule_works_with_the_silencing_list_empty():
+    """It must behave correctly without the list, losing only the words it
+    covers — required of every list in this repo."""
+    tokens = [(0, "الأكثر"), (1, "عرضة")]
+    disambiguated = [
+        info(lex="أكثر", prc0=PROCLITIC),
+        info(lex="عرضة", raw_pattern="1ُ2ْ3َةً"),
+    ]
+    bare = {k: v for k, v in WHITELIST.items() if k != "akthar"}
+    assert find_akthar_matches(RULES, bare, tokens, disambiguated)
+    assert find_akthar_matches(RULES, WHITELIST, tokens, disambiguated) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "المرضى الأكثر عرضة لتلف الكلى",
+        "الأقل حظا من غيره",
+        "هو الأكثر صراحة في مواقفه",
+        "الكلمات الأكثر بحثا على الموقع",
+    ],
+)
+def test_real_analyze_passes_a_listed_lemma(text):
+    assert akthar_matches(text) == []
+
+
+""" two more shape tests, from the third draw — Ghaida's ruling, 2026-11-28 """
+
+
+def test_a_target_carrying_a_preposition_is_not_a_tamyiz():
+    """«الأقل بنسبة» is بـ + نسبة. The pos gate cannot see it — `بنسبة` is an
+    ordinary `noun` — so the test reads prc1. 1 flag in 300K, 0 real lost."""
+    assert not has_afal_form("1ِ2ْ3َةِ", "نسبة", (), "بنسبة", (), "bi_prep")
+    assert has_afal_form("1ِ2ْ3َةِ", "نسبة", (), "نسبة", (), "0")
+
+
+@pytest.mark.parametrize("prc1", ["0", "na", ""])
+def test_no_proclitic_leaves_the_target_alone(prc1):
+    assert has_afal_form("1ُ2ْ3اً", "ضعف", (), "ضعفا", (), prc1)
+
+
+def test_a_misrendered_measure_two_is_not_measure_one():
+    """تتويج IS measure II, but CAMeL returns `1َتْوِي3اً` — the root's own ت
+    takes the radical-1 slot and the measure prefix is written literally, so
+    `classify_measure`'s ت-branch never fires and it falls through to "I". The
+    same shape as v2's `افتتاح` bug. Searched anywhere in the pattern, which is
+    the whole point."""
+    assert classify_measure("1َتْوِي3اً") == "I"       # the gap, still there
+    assert not has_afal_form("1َتْوِي3اً")             # and guarded here
+    assert not has_afal_form("تَ1ْوِي3")               # ordinary تطوير shape
+    assert not has_afal_form("تَ1ْيِي3")               # ordinary تقييم shape
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "الدول الأقل بنسبة من غيرها",
+        "الفريق الأكثر تتويجا بالألقاب",
+        "المنطقة الأكثر حراسة",
+        "الحزب الأكثر حضورا",
+    ],
+)
+def test_real_analyze_passes_the_third_draws_false_flags(text):
+    assert akthar_matches(text) == []
+
+
+def test_the_hirasa_entry_is_keyed_on_the_context_lex():
+    """CLAUDE.md records from v4 that حراسة lemmatises to `حارس`. In THIS slot
+    it does not — the context lex is `حراسة`, so an entry keyed `حارس` would
+    silently never match. Pinned because the record says otherwise."""
+    assert "حراسة" in WHITELIST["akthar"]["no_afal_lemmas"]
+    assert "حارس" not in WHITELIST["akthar"]["no_afal_lemmas"]
