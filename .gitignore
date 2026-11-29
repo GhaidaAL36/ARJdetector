@@ -45,17 +45,12 @@ backend/camel_data/
 #claude
 CLAUDE.md
 
-# personal test sentences — labelled sets used by the local test suite.
-# Tests that read these skip cleanly when the files are absent.
-backend/doc/context_test.csv
-backend/doc/heldout_eval.csv
-backend/doc/labelled_set.csv
-backend/doc/result_nouns_review.csv
-backend/doc/my_sentences.txt
-backend/doc/v5_review_sample.csv
-backend/doc/v5_clitics.csv
-backend/doc/v5_heldout.csv
-backend/doc/ARJdetector_flow.md
+# doc/ holds no code — the rule documents, the labelled sentence sets and the
+# review files live in OneDrive/ARJ now (moved 2026-11-29). The directory is
+# kept so the samplers in scripts/ still have somewhere to write; everything
+# that lands there is local work, never committed. Tests that read a labelled
+# set skip cleanly when it is absent — see tests/goldsets.py.
+backend/doc/
 
 # helper
 backend/scripts
