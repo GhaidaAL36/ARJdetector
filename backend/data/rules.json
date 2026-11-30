@@ -21,8 +21,7 @@
   "akthar": {
     "rule_id": "الأكثر",
     "trigger_lex": [
-      "أكثر",
-      "أقل"
+      "أكثر"
     ],
     "trigger_proclitic": "Al_det",
     "blocking_prev_lex": "على"

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""v6.1 — GH002، «الأكثر/الأقلّ + صفة»: the fifth rule.
+"""v6.1 — GH002، «الأكثر + صفة»: the fifth rule.
 
 Arabic builds أفعل straight from the bare triliteral, so «الأكثر وضوحا» is
 حشو for «الأوضح». But «الأكثر تطورا» is correct Arabic, because تطوّر is form V
@@ -9,8 +9,8 @@ word, which is a question about its shape and not about what it means.
 Design C, ratified by Ghaida 2026-11-24 after four designs were scored over
 2,608 corpus occurrences:
 
-    trigger      lex أكثر/أقل + prc0 Al_det
-    left check   a preceding على  ->  silent («على الأقل» = *at least*)
+    trigger      lex أكثر + prc0 Al_det
+    left check   a preceding على  ->  silent («على الأكثر» = *at most*)
     target       the adjacent token
     pos gate     NON_DESCRIBED_POS deny-list; `verb` goes THROUGH
     measure      raw context pattern: I -> FLAG, II-X -> pass
@@ -75,9 +75,30 @@ def akthar_matches(text):
 """ the trigger — lemma plus the article, never a surface list """
 
 
-@pytest.mark.parametrize("lex", ["أكثر", "أقل"])
-def test_the_trigger_fires_on_either_lemma_with_the_article(lex):
-    assert is_akthar_trigger(info(lex=lex, prc0=PROCLITIC), TRIGGER_LEXES, PROCLITIC)
+def test_the_trigger_fires_on_the_lemma_with_the_article():
+    assert is_akthar_trigger(info(lex="أكثر", prc0=PROCLITIC), TRIGGER_LEXES, PROCLITIC)
+
+
+def test_aqall_is_out_of_scope():
+    """أقلّ was dropped from the trigger — Ghaida's ruling, 2026-11-30.
+
+    أفعل التفضيل builds only UPWARD: «أجمل» means *more* beautiful, never
+    *less*. So «أكثر + مصدر» competes with a direct form and is حشو, while
+    «أقل + مصدر منصوب» IS the native way to say the diminished degree and has
+    nothing to collapse to. Worse than nothing, in fact — the same-root أفعل
+    inverts the sense, so the rule's own suggestion would advise «الأخطر» for
+    «الأقل خطورة».
+
+    Measured on 300K before the ruling: أقل was 48 of 606 flags across 33
+    distinct targets and **not one of them collapses**. Six words — ضعفا،
+    شهرة، صعوبة، ثراء، دقة، خطورة — are confirmed حشو on the أكثر side and
+    appear on the أقل side with the opposite verdict, decided only by which
+    trigger precedes them. No shape test can separate those, which is why this
+    is a scope decision and not a patch.
+    """
+    assert not is_akthar_trigger(
+        info(lex="أقل", prc0=PROCLITIC), TRIGGER_LEXES, PROCLITIC
+    )
 
 
 def test_a_bare_comparative_is_not_the_trigger():
@@ -103,7 +124,11 @@ def test_the_inert_entry_matches_no_akthar_predicate():
 
 
 def test_a_preceding_ala_blocks_the_occurrence():
-    disambiguated = [info(pos="prep", lex="على"), info(lex="أقل", prc0=PROCLITIC)]
+    """Written on «على الأكثر», not «على الأقل». Since أقل left the trigger
+    (2026-11-30) an أقل sentence never reaches this check, so testing the block
+    with one would assert nothing — the right verdict for the wrong reason,
+    which is the trap V6T-2 #2 and V6T-3 #35 both fell into."""
+    disambiguated = [info(pos="prep", lex="على"), info(lex="أكثر", prc0=PROCLITIC)]
     assert is_akthar_blocked(disambiguated, 1, BLOCKING)
 
 
@@ -112,7 +137,7 @@ def test_the_block_reads_the_lemma_so_it_covers_the_prefixed_forms():
     prc2 — verified against CAMeL, which is why one key covers three forms."""
     disambiguated = [
         info(pos="prep", lex="على"),
-        info(lex="أقل", prc0=PROCLITIC),
+        info(lex="أكثر", prc0=PROCLITIC),
     ]
     assert is_akthar_blocked(disambiguated, 1, BLOCKING)
 
@@ -225,6 +250,21 @@ def test_the_finder_works_with_the_forced_list_empty():
     ],
 )
 def test_real_analyze_flags_a_measure_one_tamyiz(text, phrase):
+    """«هذا هو الحل الأكثر وضوحا» is the suite's canonical flagging sentence and
+    **Ghaida confirmed it a correct flag on 2026-11-30** — six tests lean on it,
+    so that verdict is worth having on record rather than assumed.
+
+    It became canonical only because the ـية ruling broke the previous one
+    («الأكثر فاعلية»), so it has already been swapped once. Do not swap it again
+    without a verdict on the replacement: a canonical example that nobody has
+    ruled on is a test asserting Claude's own guess.
+
+    The same day she noted that «الأكثر وضوحا» *in the abstract* depends on the
+    full sentence. That was about a bare fragment Claude had put to her —
+    «الأكثر وضوحا في الأمر» — not about this sentence. Worth remembering as a
+    method point: check behaviour with whole sentences, because a fragment can
+    produce a verdict that is genuinely unanswerable.
+    """
     assert [m["flagged_phrase"] for m in akthar_matches(text)] == [phrase]
 
 
@@ -237,7 +277,6 @@ def test_real_analyze_flags_a_measure_one_tamyiz(text, phrase):
         "السهم الأكثر تداولا في السوق",
         "الشخصية الأكثر تأثيرا هذا العام",
         "المناطق الأكثر تضررا من الحرب",
-        "المدينة الأقل تلوثا ليست هنا",
     ],
 )
 def test_real_analyze_passes_a_word_with_no_afal_form(text):
@@ -252,12 +291,33 @@ def test_real_analyze_passes_a_word_with_no_afal_form(text):
         "قتل على الأقل خمسة أشخاص",
         "افترض أن ذلك صار على الأقل بعد تفجير المرفأ",
         "وعلى الأقل بينهم ثلاثة أطفال",
+        "المدينة الأقل تلوثا ليست هنا",
+        "الدول الأقل نموا تحتاج دعما",
+        "الخيار الأقل كلفة هو الأفضل",
+        "وستكون النسخة الأقل غير المدمجة بقارئ إسطوانات",
     ],
 )
-def test_real_analyze_passes_the_fixed_adverbial(text):
-    """«على الأقل» is 1,008 of 2,608 corpus occurrences and 206 of the false
-    flags before this check existed."""
+def test_real_analyze_passes_every_aqall_sentence(text):
+    """أقلّ is out of scope entirely (2026-11-30), so these pass on the trigger
+    and never reach a later check. «على الأقل» was 1,008 of 2,608 corpus
+    occurrences and 206 of the false flags before the left check existed; it is
+    now excluded one step earlier, by the lemma."""
     assert akthar_matches(text) == []
+
+
+def test_real_analyze_passes_the_fixed_adverbial_on_the_akthar_side():
+    """The left check still has work to do, and this is the sentence that
+    proves it. Dropping أقل removed most of «على الأقل» from the trigger, but
+    it did NOT make `blocking_prev_lex` redundant.
+
+    Checked rather than assumed: here الأكثر fires the trigger, the target is
+    `أسبوعا`, and `has_afal_form("أُ1ْ2ُو3ا", ..., "أسبوعا")` is **True** — so
+    the block is the only thing standing between this sentence and a flag.
+    The first draft of this test used «…أسبوعا على الأكثر», where الأكثر is
+    sentence-final and the target is None, so it passed without the block
+    doing anything. That is the wrong-reason trap, caught by printing the path.
+    """
+    assert akthar_matches("يستغرق على الأكثر أسبوعا واحدا") == []
 
 
 def test_real_analyze_flags_a_verb_tagged_tamyiz():
@@ -307,7 +367,12 @@ def test_trigger_and_target_merge_into_one_span():
 def test_the_pre_check_is_wider_than_the_trigger():
     """A cheap pre-check that is narrower than the thing it gates fails
     invisibly, because the guarded code simply never runs. «الأكثرية» must
-    reach the lemma test and be rejected there, not be dropped here."""
+    reach the lemma test and be rejected there, not be dropped here.
+
+    «الأقل» stays in this list deliberately, even though أقل left the trigger
+    on 2026-11-30. The pre-check is a surface regex and the trigger is a lemma
+    test, so narrowing the regex to match the new scope would couple the two
+    and reintroduce exactly the failure this test exists to prevent."""
     for word in ["الأكثر", "الأقل", "فالأكثر", "للأكثر", "بالأكثر", "الأكثرية"]:
         assert has_akthar_candidate(RULES, [(0, word)]), word
 
@@ -478,8 +543,13 @@ def test_a_target_that_is_not_accusative_has_no_tamyiz(surface):
     assert not has_afal_form("1ُ2ْ3اً", "", (), surface)
 
 
-def test_real_analyze_passes_a_comparative_adjective_with_no_tamyiz():
-    assert akthar_matches("وستكون النسخة الأقل غير المدمجة بقارئ إسطوانات") == []
+#: No end-to-end case for the accusative test any more: the only natural
+#: sentence for it was «النسخة الأقل غير المدمجة», and أقل now exits at the
+#: trigger, so that sentence proves nothing about this test. It moved to
+#: test_real_analyze_passes_every_aqall_sentence, and the mechanism keeps its
+#: unit test above rather than being covered by a sentence that would pass
+#: whatever the test did. Inventing an أكثر sentence with a non-accusative
+#: target would mean writing Arabic no one says.
 
 
 """ the silencing list — the one thing no shape test can replace """
@@ -512,6 +582,33 @@ def test_the_silencing_list_is_capped():
     assert len(NO_AFAL) <= NO_AFAL_LIST_CAP, NO_AFAL
 
 
+def test_sana_is_listed_on_an_akthar_side_verdict():
+    """`سنى` is on the list, and the route it took there is worth keeping.
+
+    It entered as a hand verdict on «الأقل سناً» (a natural-draw false flag).
+    When أقلّ left the trigger on 2026-11-30 the entry looked unreachable, and
+    Claude argued for removing it on the premise that «الأسنّ» is a genuine
+    أفعل, so «الأكثر سنا» ought to flag. Ghaida approved the removal on that
+    premise — **and then ruled the premise wrong the same day**: «هو الأكثر سنا
+    بين أفراد الفريق» should PASS. So the entry is back, now justified by an
+    أكثر-side verdict, which also makes it live rather than unreachable.
+
+    Claude's reading of why — NOT her ruling, so treat it as a hypothesis: the
+    root س.ن.ن has no usable تفضيل in this sense at all, and Arabic says
+    «الأكبر سنًّا» / «الأصغر سنًّا» with a different root. That is the same
+    lexical-antonym pattern the أقلّ analysis ran into, which would mean سنا is
+    فصيح after BOTH triggers rather than after one.
+
+    The transferable lesson, since it cost a wrong change: a polarity argument
+    ("either way out is safe") justifies the DIRECTION of a change, never its
+    reasoning. Both readings pointed at removal, so the removal passed review
+    while the claim underneath it was false — and a false claim in the record
+    is a cost of its own, which is why this docstring exists.
+    """
+    assert "سنى" in NO_AFAL
+    assert not has_afal_form("1َ2اً", "سنى", (), "سنا", NO_AFAL)
+
+
 def test_the_rule_works_with_the_silencing_list_empty():
     """It must behave correctly without the list, losing only the words it
     covers — required of every list in this repo."""
@@ -529,7 +626,7 @@ def test_the_rule_works_with_the_silencing_list_empty():
     "text",
     [
         "المرضى الأكثر عرضة لتلف الكلى",
-        "الأقل حظا من غيره",
+        "هو الأكثر حظا من غيره",
         "هو الأكثر صراحة في مواقفه",
         "الكلمات الأكثر بحثا على الموقع",
     ],
@@ -568,7 +665,7 @@ def test_a_misrendered_measure_two_is_not_measure_one():
 @pytest.mark.parametrize(
     "text",
     [
-        "الدول الأقل بنسبة من غيرها",
+        "الدول الأكثر بنسبة من غيرها",
         "الفريق الأكثر تتويجا بالألقاب",
         "المنطقة الأكثر حراسة",
         "الحزب الأكثر حضورا",

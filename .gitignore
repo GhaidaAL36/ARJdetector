@@ -50,7 +50,8 @@ CLAUDE.md
 # kept so the samplers in scripts/ still have somewhere to write; everything
 # that lands there is local work, never committed. Tests that read a labelled
 # set skip cleanly when it is absent — see tests/goldsets.py.
-backend/doc/
+backend/doc/*
+!backend/doc/.gitkeep
 
 # helper
 backend/scripts
