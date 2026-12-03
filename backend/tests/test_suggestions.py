@@ -66,6 +66,11 @@ RULE_OUTPUT = {
         rule_module.get_akthar_explanation,
         ["هذا هو الحل الأكثر وضوحا", "هو الأكثر رحمة بالناس"],
     ),
+    RULES["akthar_tamyiz"]["rule_id"]: (
+        rule_module.get_akthar_tamyiz_suggestion,
+        rule_module.get_akthar_tamyiz_explanation,
+        ["هي أكثر جمالا من أختها", "هو أكثر شهرة من غيره"],
+    ),
 }
 
 
@@ -113,11 +118,37 @@ def test_each_rule_says_something_of_its_own(rule_id):
 
 
 def test_no_two_rules_share_a_message():
-    """Five rules, five diagnoses. A shared string would make `rule` the only
-    thing distinguishing them, which defeats the point of saying anything."""
+    """Six rules, six diagnoses. A shared string would make `rule` the only
+    thing distinguishing them, which defeats the point of saying anything.
+
+    The explanation half of this assertion FAILED when v6.2 was added to the
+    registry: both أفعل rules returned «تفضيل مُركَّب بدل صيغة أفعل», and only
+    their suggestions differed. Ghaida ruled on 2026-12-03 that they should
+    differ — v6.2 names التمييز, which is the one thing separating the two
+    rules — so the guard covers explanations again.
+    """
     texts = [(s(), e()) for s, e, _ in RULE_OUTPUT.values()]
     assert len(set(texts)) == len(RULE_OUTPUT)
     assert len({e for _, e in texts}) == len(RULE_OUTPUT)
+
+
+def test_the_akthar_messages_name_the_scope_the_rules_actually_have():
+    """🔻 أقلّ left v6.1 on 2026-11-30 and the suggestion went on offering it
+    for six days, so a writer was told about a construction the rule never
+    flags. Ghaida's wording, 2026-12-03: drop أقلّ, and call the slot a تمييز
+    rather than a صفة — which is what the code tests for (منصوب, indefinite,
+    `TAMYIZ_ENDINGS`) and which makes both أفعل rules use one term.
+
+    Asserted on the strings, not merely on absence, because «الأقلّ» inside
+    «الأكثر/الأقلّ» is the kind of thing a later edit re-adds by symmetry.
+    """
+    v61 = rule_module.get_akthar_suggestion()
+    v62 = rule_module.get_akthar_tamyiz_suggestion()
+    for text in (v61, v62, rule_module.get_akthar_explanation(),
+                 rule_module.get_akthar_tamyiz_explanation()):
+        assert "أقل" not in text and "الأقلّ" not in text, text
+    assert "تمييز" in v61 and "تمييز" in v62
+    assert "صفة" not in v61
 
 
 def test_the_qabl_message_names_the_construction_and_the_fix():

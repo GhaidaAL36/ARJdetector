@@ -25,5 +25,12 @@
     ],
     "trigger_proclitic": "Al_det",
     "blocking_prev_lex": "على"
+  },
+  "akthar_tamyiz": {
+    "rule_id": "أكثر",
+    "trigger_lex": [
+      "أكثر"
+    ],
+    "trigger_proclitic": "0"
   }
 }

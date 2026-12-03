@@ -238,7 +238,15 @@ def get_akthar_explanation():
 
 
 def get_akthar_suggestion():
-    return "يمكن استبدال «الأكثر/الأقلّ + صفة» بصيغة أفعل مباشرة"
+    return "يمكن استبدال «الأكثر + تمييز» بصيغة أفعل مباشرة"
+
+
+def get_akthar_tamyiz_explanation():
+    return "تمييز منصوب بعد أكثر بدل صيغة أفعل"
+
+
+def get_akthar_tamyiz_suggestion():
+    return "يمكن استبدال «أكثر + تمييز» بصيغة أفعل مباشرة"
 
 
 def get_qabl_explanation():

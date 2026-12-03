@@ -36,7 +36,11 @@ RULES = reader(rules_path)
 WHITELIST = reader(whitelist_path)
 
 #: Findable in the raw token list, so the text decides whether the model runs.
-SURFACE_RULE_KEYS = ("trigger_word", "qabl", "akthar")
+#: `akthar_tamyiz` (GH003) is classified here with its config block (V62-7) and
+#: before its finder exists (V62-8/10) — bare «أكثر» is as visible in the raw
+#: tokens as «الأكثر» is, so the decision was never in doubt. It is NOT in
+#: `RULE_GATES` below, because a gate test needs a finder to gate.
+SURFACE_RULE_KEYS = ("trigger_word", "qabl", "akthar", "akthar_tamyiz")
 
 QABL_SPEC = RULES["qabl"]
 
@@ -69,6 +73,8 @@ def run_with(rules, words):
         "app.engine.rule_engine.find_qabl_matches", return_value=[]
     ), patch(
         "app.engine.rule_engine.find_akthar_matches", return_value=[]
+    ), patch(
+        "app.engine.rule_engine.find_akthar_tamyiz_matches", return_value=[]
     ):
         analyze(rules_path, whitelist_path, " ".join(words))
     return disambiguator

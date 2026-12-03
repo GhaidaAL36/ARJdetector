@@ -11,6 +11,8 @@ from app.engine.rule import (
     is_described_target,
     get_akthar_explanation,
     get_akthar_suggestion,
+    get_akthar_tamyiz_explanation,
+    get_akthar_tamyiz_suggestion,
     is_qam_trigger,
     is_duty_noun,
     is_licensed_pair,
@@ -371,6 +373,7 @@ def find_akthar_matches(rules, whitelist, tokens, disambiguated, token_spans=Non
             tokens[target_index][1],
             no_afal_lemmas,
             target_info["prc1"],
+            target_info["prc0"],
         ):
             continue
 
@@ -383,6 +386,119 @@ def find_akthar_matches(rules, whitelist, tokens, disambiguated, token_spans=Non
                     rule_id,
                     get_akthar_explanation(),
                     get_akthar_suggestion(),
+                    spans_for(token_spans, [index, target_index]),
+                ),
+            )
+        )
+
+    return matches
+
+
+#: GH003's bare trigger. v6.1's AKTHAR_SURFACE requires ا+ل, so it cannot serve
+#: this rule — one proclitic letter is all this shape allows, which is exactly
+#: what keeps the two rules' surface sets disjoint (0 of 12,299 overlap in 300K,
+#: V62-2). Deliberately WIDER than the lemma test it gates: no trailing anchor,
+#: so «أكثرية» and «أكثرها» reach `is_akthar_tamyiz` and are rejected there on
+#: the lemma rather than dropped here. A pre-check narrower than the thing it
+#: gates fails invisibly, because the guarded code never runs.
+AKTHAR_TAMYIZ_SURFACE = re.compile(r"^[وفبلك]?[اأ]كثر")
+
+
+def has_akthar_tamyiz_candidate(rules, tokens):
+    spec = rules.get("akthar_tamyiz") or {}
+    if not spec.get("trigger_lex"):
+        return False
+    return any(AKTHAR_TAMYIZ_SURFACE.match(word) for _, word in tokens)
+
+
+def find_akthar_tamyiz_matches(
+    rules, whitelist, tokens, disambiguated, token_spans=None
+):
+    """GH003 — «أكثر + تمييز», the sixth rule.
+
+    The same shape as `find_akthar_matches` with two steps absent, each because
+    a corpus pass said so rather than to save code:
+
+    * **no blocking check.** The token before the trigger is flat here
+      (`،` 3.1% · من 2.7% · إلى 2.6%), so there is no «على الأقل» equivalent to
+      exclude. GH002 needs one because a single preceding lemma decides 38.5%
+      of its trigger. V62-3.
+    * **no «من» exclusion.** «أكثر من» is 62.3% of this trigger, and the pos
+      gate already denies it because «من» is a `prep`. V62-4.
+
+    **Both override lists are shared with v6.1**, read from the `akthar` block.
+    Ghaida ruled them one at a time on 2026-12-02 and they went the same way in
+    the end, but for different reasons worth keeping apart:
+
+    * `forced_afal_lemmas` only ever ADDS a flag, so a wrong entry is a false
+      flag — the tolerated direction. Without it this rule missed «أكثر أهمية»,
+      one of Nawwaf's own two canonical bad examples: أهمية reads measure IV,
+      so only the forced list rescues it.
+    * `no_afal_lemmas` SILENCES, so a wrong entry is a missed عرنجية — the
+      forbidden direction, which is why it was withheld until she ruled on it
+      separately. Her GH003 draw verdict settled it: «أكثر عرضة» is فصيح, the
+      same word and the same answer as «الأكثر عرضة», so a verdict about a word
+      holds whichever trigger precedes it.
+
+    Shared rather than duplicated because both rules ask the **identical
+    question of the identical words**. Two copies would be two things to keep in
+    step, two caps, and one source of drift — `دراية` was added on 2026-11-28
+    and reaches this rule without anyone remembering to copy it.
+
+    One consequence to state rather than discover: the cap on `no_afal_lemmas`
+    now governs **both** rules, so filling it is a finding about the shared أفعل
+    premise rather than about one construction. That follows from the lists
+    answering one question, which is the same reason sharing them is right.
+    """
+    spec = rules.get("akthar_tamyiz") or {}
+    trigger_lexes = spec.get("trigger_lex")
+    proclitic = spec.get("trigger_proclitic")
+    #: `proclitic is None`, not `not proclitic` — this rule's value is the
+    #: STRING "0", and a falsy test would be a coin-flip away from disabling
+    #: the whole rule silently if it were ever written as 0 or "".
+    if not trigger_lexes or proclitic is None:
+        return []
+
+    rule_id = spec.get("rule_id", trigger_lexes[0])
+    #: both lists shared with v6.1 — see the docstring. One list, one cap, one
+    #: edit, because both rules ask the identical question of the same words.
+    shared = whitelist.get("akthar") or {}
+    forced_lemmas = shared.get("forced_afal_lemmas", [])
+    no_afal_lemmas = shared.get("no_afal_lemmas", [])
+    matches = []
+
+    for index, word in tokens:
+        if not is_akthar_trigger(disambiguated[index], trigger_lexes, proclitic):
+            continue
+
+        target_index = index + 1
+        if target_index >= len(tokens):
+            continue
+
+        target_info = disambiguated[target_index]
+        if not is_described_target(target_info):
+            continue
+
+        if not has_afal_form(
+            target_info["raw_pattern"],
+            target_info["lex"],
+            forced_lemmas,
+            tokens[target_index][1],
+            no_afal_lemmas,
+            target_info["prc1"],
+            target_info["prc0"],
+        ):
+            continue
+
+        matches.append(
+            (
+                index,
+                build_match(
+                    word,
+                    tokens[target_index][1],
+                    rule_id,
+                    get_akthar_tamyiz_explanation(),
+                    get_akthar_tamyiz_suggestion(),
                     spans_for(token_spans, [index, target_index]),
                 ),
             )
@@ -420,6 +536,7 @@ def analyze(path, whitelist_path, text):
         and not has_lemma_rule
         and not has_qabl_candidate(rules, tokens)
         and not has_akthar_candidate(rules, tokens)
+        and not has_akthar_tamyiz_candidate(rules, tokens)
     ):
         return build_response([])
 
@@ -431,6 +548,9 @@ def analyze(path, whitelist_path, text):
     found.extend(find_qam_matches(rules, whitelist, tokens, disambiguated, token_spans))
     found.extend(find_qabl_matches(rules, whitelist, tokens, disambiguated, token_spans))
     found.extend(find_akthar_matches(rules, whitelist, tokens, disambiguated, token_spans))
+    found.extend(
+        find_akthar_tamyiz_matches(rules, whitelist, tokens, disambiguated, token_spans)
+    )
     found.sort(key=lambda pair: pair[0])
 
     return build_response([match for _, match in found])

@@ -1,0 +1,12 @@
+This directory is intentionally empty and otherwise gitignored.
+
+The rule documents, the v4/v5 labelled sets and every v6 review file live in
+OneDrive/ARJ (rules/ · labelled-sets/ · v6-reviews/) as of 2026-11-29, so the
+repo holds only code. The directory itself is tracked, via this one file,
+because scripts/pull_qabl_sentences.py and scripts/compare_rules.py write their
+output here with io.open(path, "w") and no mkdir — with the directory absent the
+first corpus draw of any new rule dies on FileNotFoundError.
+
+Copy a labelled set back in to re-run its rows: tests/goldsets.py finds the
+files by name, and the per-row gold-set cases VANISH rather than skip when the
+CSV is missing.

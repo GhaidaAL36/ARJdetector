@@ -2,6 +2,8 @@ import re
 
 from camel_tools.utils.dediac import dediac_ar
 
+from app.engine.tags import AL_DET
+
 WEAK_LETTERS = ["و", "ي", "ء"]
 SHADDA = "ّ"
 HAMZA_FORMS = "ءأإآئؤ"
@@ -100,7 +102,7 @@ def classify_measure(raw_pattern):
 
 
 def has_afal_form(raw_pattern, lex="", forced_lemmas=(), surface="",
-                  no_afal_lemmas=(), proclitic="0"):
+                  no_afal_lemmas=(), proclitic="0", determiner="0"):
     """Can أفعل التفضيل be built from this word?
 
     `raw_pattern` must be the STILL-DIACRITIZED pattern. `classify_measure`
@@ -130,6 +132,15 @@ def has_afal_form(raw_pattern, lex="", forced_lemmas=(), surface="",
     بـ + نسبة in «الأقل بنسبة» is not one. The pos gate cannot see this —
     `بنسبة` is an ordinary `noun`.
 
+    `determiner` is the target's `prc0`, and it is the same kind of test: a
+    تمييز is منصوب نكرة, so a definite target is not one at all. «أكثر
+    **الأعضاء** إسهاما» is an إضافة — أكثر governs a genitive plural and the
+    تمييز sits one token further on — and «الأكثر **الأهمية**» is not the
+    construction either. This is grammatically categorical rather than a
+    judgement, which is why it may silence without a hand verdict: the
+    accusative-ending test cannot reach it, since a definite noun still ends
+    in ا/ة/ء (الأعضاء، الشهرة).
+
     A تمييز is منصوب, and an indefinite accusative singular always shows its
     ending in writing: ـاً -> ا, ـةً -> ة, ـاءً -> ء, ـىً -> ى. So a `surface`
     ending in anything else is not a تمييز at all, and the trigger is an
@@ -145,6 +156,8 @@ def has_afal_form(raw_pattern, lex="", forced_lemmas=(), surface="",
     if raw_pattern.startswith("م"):
         return False
     if proclitic not in NO_PROCLITIC_VALUES:
+        return False
+    if determiner == AL_DET:
         return False
     if MEASURE_II_HOLLOW.search(raw_pattern):
         return False

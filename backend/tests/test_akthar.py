@@ -33,7 +33,11 @@ import pytest
 
 from app.config import rules_path, whitelist_path
 from app.engine.analysis import UNANALYSED
-from app.engine.morphology import classify_measure, has_afal_form
+from app.engine.morphology import (
+    TAMYIZ_ENDINGS,
+    classify_measure,
+    has_afal_form,
+)
 from app.engine.rule import (
     is_akthar_blocked,
     is_akthar_trigger,
@@ -44,6 +48,7 @@ from app.engine.rule_engine import (
     find_akthar_matches,
     has_akthar_candidate,
 )
+from app.engine.tags import AL_DET
 from app.rules.rule_loader import reader
 
 RULES = reader(rules_path)
@@ -441,6 +446,107 @@ def test_real_analyze_still_flags_the_two_exceptions(text):
     assert akthar_matches(text)
 
 
+""" V62-5 — GH002 and GH003 must never both fire on one occurrence """
+
+
+def test_the_proclitic_partitions_any_rules_that_share_a_lemma():
+    """The guard GH003 will need, written so it starts working on its own.
+
+    v6.1 fires on `prc0 == Al_det`; GH003 is planned to fire on the SAME lemma
+    with `prc0 == "0"`, i.e. exactly the occurrences v6.1 throws away. A token
+    carries one `prc0` value, so equality against two different constants
+    cannot both hold — the partition is structural, not a coincidence of the
+    data.
+
+    What can still go wrong is drift: someone widens one trigger, or swaps a
+    proclitic test for a surface regex. So this reads `data/rules.json` rather
+    than a list in Python, and checks every pair of blocks that share a
+    `trigger_lex` member.
+
+    **Today only `akthar` has a `trigger_proclitic`, so this passes trivially.
+    It becomes load-bearing the moment GH003's block lands (V62-7), with no
+    edit here** — the same shape as `test_every_rule_in_data_is_classified`,
+    which is checked against `data/` for the same reason.
+    """
+    blocks = {
+        name: spec
+        for name, spec in RULES.items()
+        if isinstance(spec, dict) and "trigger_proclitic" in spec
+    }
+    names = sorted(blocks)
+    for i, first in enumerate(names):
+        for second in names[i + 1:]:
+            shared = set(blocks[first]["trigger_lex"]) & set(
+                blocks[second]["trigger_lex"]
+            )
+            if not shared:
+                continue
+            assert (
+                blocks[first]["trigger_proclitic"]
+                != blocks[second]["trigger_proclitic"]
+            ), (
+                f"{first} and {second} share {shared} AND the same proclitic, "
+                f"so one occurrence would fire both rules"
+            )
+
+
+#: every surface form of the trigger, by which side it belongs to. The bare
+#: column is GH003's; it has no finder yet, so this tests the half that exists —
+#: that v6.1's pre-check cannot reach a bare form.
+AL_FORMS = ["الأكثر", "الاكثر", "فالأكثر", "للأكثر", "بالأكثر"]
+BARE_FORMS = ["أكثر", "اكثر", "وأكثر", "فأكثر", "بأكثر", "لأكثر", "كأكثر"]
+
+
+@pytest.mark.parametrize("word", AL_FORMS)
+def test_the_pre_check_reaches_every_al_form(word):
+    assert has_akthar_candidate(RULES, [(0, word)]), word
+
+
+@pytest.mark.parametrize("word", BARE_FORMS)
+def test_the_pre_check_cannot_reach_a_bare_form(word):
+    """v6.1's surface regex requires ا+ل before the أ, so one proclitic letter
+    is never enough. Measured on 300K (V62-2): **0 of 12,299** bare-shaped
+    occurrences also match v6.1's shape, so the two sets are disjoint in real
+    text as well as by construction."""
+    assert not has_akthar_candidate(RULES, [(0, word)]), word
+
+
+@pytest.mark.parametrize(
+    "text, phrase",
+    [
+        ("الحل الأكثر وضوحا يحتاج أكثر من محاولة", "الأكثر وضوحا"),
+        ("المنطقة الأكثر خطورة تضم أكثر من مليون نسمة", "الأكثر خطورة"),
+    ],
+)
+def test_the_al_rule_claims_only_its_own_occurrence(text, phrase):
+    """v6.1's finder sees only the ال occurrence. The bare «أكثر من» in each of
+    these is GH003's, and it is passed by the pos gate rather than by v6.1
+    ignoring it — which is why the next test exists."""
+    found = akthar_matches(text)
+    assert [m["flagged_phrase"] for m in found] == [phrase]
+
+
+def test_both_rules_fire_on_one_sentence_with_distinct_ids():
+    """V62-5's carried-forward assertion, landed with the finder (V62-10).
+
+    🔴 The test this replaces asserted ONE match on «…الأكثر وضوحا يحتاج أكثر
+    **من** محاولة», written when GH003 had no finder. It kept passing after the
+    finder shipped — but for a different reason: the bare occurrence there is
+    «أكثر من», which the pos gate stops. A count alone had quietly stopped
+    testing what it was written to test, which is the wrong-reason trap this
+    project keeps meeting (V6T-2 #2, V6T-3 #35, and the «على الأقل» tests when
+    أقلّ left the trigger).
+
+    So the sentence now carries a bare occurrence that genuinely flags, and the
+    assertion is on the ids rather than the count.
+    """
+    result = analyze(rules_path, whitelist_path, "الحل الأكثر وضوحا يحتاج أكثر دقة")
+    pairs = [(m["rule"], m["flagged_phrase"]) for m in result["matches"]]
+    assert pairs == [("الأكثر", "الأكثر وضوحا"), ("أكثر", "أكثر دقة")]
+    #: two rules, two ids, and reading order — not one rule firing twice
+    assert len({rule for rule, _ in pairs}) == 2
+
+
 """ the data blocks — parameters only, and the list is capped """
 
 
@@ -681,3 +787,52 @@ def test_the_hirasa_entry_is_keyed_on_the_context_lex():
     silently never match. Pinned because the record says otherwise."""
     assert "حراسة" in WHITELIST["akthar"]["no_afal_lemmas"]
     assert "حارس" not in WHITELIST["akthar"]["no_afal_lemmas"]
+
+
+""" the definite-target test — Ghaida's ruling, 2026-12-02 """
+
+
+def test_a_definite_target_is_not_a_tamyiz():
+    """A تمييز is منصوب نكرة, so a target carrying the article is not one.
+    «أكثر الأعضاء إسهاما» is an إضافة — أكثر governs a genitive plural and the
+    real تمييز sits one token further on — and the rule reads only index+1, so
+    the flag it raised quoted «أكثر الأعضاء», which is not the construction.
+
+    Grammatically categorical rather than a judgement, which is why this may
+    silence without a hand verdict, unlike `no_afal_lemmas`."""
+    assert not has_afal_form("1َ2ْ3اً", "عضو", (), "الأعضاء", (), "0", AL_DET)
+    assert has_afal_form("1َ2ْ3اً", "عضو", (), "أعضاء", (), "0", "0")
+
+
+@pytest.mark.parametrize("prc0", ["0", "na", ""])
+def test_no_determiner_leaves_the_target_alone(prc0):
+    assert has_afal_form("1ُ2ْ3اً", "ضعف", (), "ضعفا", (), "0", prc0)
+
+
+def test_the_definite_test_is_not_the_accusative_test_in_disguise():
+    """The two cannot substitute for each other, which is what makes this a
+    separate test rather than a widening of the ending one: a definite noun
+    still ends in one of the four accusative spellings — الأعضاء in ء,
+    الشهرة in ة, الدنيا in ا — so the ending test waves all three through."""
+    for surface in ["الأعضاء", "الشهرة", "الدنيا"]:
+        assert surface.endswith(TAMYIZ_ENDINGS), surface
+        assert has_afal_form("1َ2ْ3اً", "", (), surface, (), "0", "0")
+        assert not has_afal_form("1َ2ْ3اً", "", (), surface, (), "0", AL_DET)
+
+
+def test_v61_passes_the_determiner_to_the_decision_layer():
+    """The fault was found on GH003's draw — «أكثر الأعضاء إسهاما», 37 of
+    1,150 bare-trigger occurrences — and silences NOTHING on v6.1's side of
+    300K: 558 flags before and after. So the corpus cannot prove v6.1's call
+    site passes `prc0` at all, and a natural «الأكثر + معرّف» sentence is not
+    Arabic anyone writes. Synthetic tokens instead, which is what pins the
+    wiring: swap the target's `prc0` and nothing else, and the verdict moves.
+    """
+    tokens = [(0, "الأكثر"), (1, "الشهرة")]
+    trigger = info(pos="adj", lex="أكثر", prc0=AL_DET)
+    target = dict(info(pos="noun", lex="شهرة", raw_pattern="1ُ2ْ3َةً"), prc0=AL_DET)
+
+    assert find_akthar_matches(RULES, WHITELIST, tokens, [trigger, target]) == []
+
+    indefinite = dict(target, prc0="0")
+    assert find_akthar_matches(RULES, WHITELIST, tokens, [trigger, indefinite])
