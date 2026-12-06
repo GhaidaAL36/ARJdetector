@@ -8,6 +8,7 @@ from app.engine.rule import (
     complement_head_index,
     is_akthar_trigger,
     is_akthar_blocked,
+    is_idafa_head,
     is_described_target,
     get_akthar_explanation,
     get_akthar_suggestion,
@@ -374,6 +375,7 @@ def find_akthar_matches(rules, whitelist, tokens, disambiguated, token_spans=Non
             no_afal_lemmas,
             target_info["prc1"],
             target_info["prc0"],
+            target_info["pos"],
         ):
             continue
 
@@ -475,6 +477,45 @@ def find_akthar_tamyiz_matches(
         if target_index >= len(tokens):
             continue
 
+        #: «أكثر قادتها دهاء» — أكثر heads an إضافة, so the تمييز is one token
+        #: further on and the adjacent token is the مضاف إليه. The determiner
+        #: test inside `has_afal_form` exists for this shape and cannot see it:
+        #: a possessive pronoun makes a noun definite WITHOUT the article, so
+        #: `prc0` is still "0", and the accusative-ending test is satisfied
+        #: because the 3fs ـها ends in the same letter as the tanwin ـاً.
+        #:
+        #: Ghaida judged all three real cases حشو (2026-12-05) — «من أدهى
+        #: قادتها»، «أحر سنواتها»، «أمهر جنرالاتها» — so this RE-QUOTES rather
+        #: than silencing: going silent would turn three false flags into three
+        #: missed عرنجية, the one direction the tool may not fail in. The span
+        #: then covers all three tokens.
+        #: أكثر heads an إضافة, so the تمييز is one token further on and the
+        #: adjacent token is the مضاف إليه. Two spellings, and the rule reached
+        #: them on opposite days:
+        #:
+        #: * DEFINITE BY THE ARTICLE — «أكثر الأعضاء إسهاما». Silenced since
+        #:   2026-12-02, which stopped the wrong quote but left 37 flags in
+        #:   300K unraised. **Ghaida ruled 2026-12-05 that they flag**, so the
+        #:   target moves instead of the sentence going quiet.
+        #: * DEFINITE BY A PRONOUN — «أكثر قادتها دهاء». `prc0` is "0" here,
+        #:   because a possessive makes a noun definite without the article,
+        #:   and the accusative-ending test passes it too since the 3fs ـها
+        #:   ends in the same letter as the tanwin ـاً. Her verdicts on all
+        #:   three real cases are حشو, so this re-quotes rather than silencing:
+        #:   going quiet would turn three false flags into three missed
+        #:   عرنجية, the one direction the tool may not fail in.
+        #:
+        #: Both are inside `is_idafa_head`, one entry point, so a caller cannot
+        #: ask half the question. The decision layer then runs at the NEW
+        #: position and its determiner test still applies there — «أكثر
+        #: حركاتها المعادية» stays silent because المعادية is definite too.
+        quoted = word
+        if is_idafa_head(tokens[target_index][1], disambiguated[target_index]):
+            quoted = word + " " + tokens[target_index][1]
+            target_index += 1
+            if target_index >= len(tokens):
+                continue
+
         target_info = disambiguated[target_index]
         if not is_described_target(target_info):
             continue
@@ -487,6 +528,7 @@ def find_akthar_tamyiz_matches(
             no_afal_lemmas,
             target_info["prc1"],
             target_info["prc0"],
+            target_info["pos"],
         ):
             continue
 
@@ -494,12 +536,12 @@ def find_akthar_tamyiz_matches(
             (
                 index,
                 build_match(
-                    word,
+                    quoted,
                     tokens[target_index][1],
                     rule_id,
                     get_akthar_tamyiz_explanation(),
                     get_akthar_tamyiz_suggestion(),
-                    spans_for(token_spans, [index, target_index]),
+                    spans_for(token_spans, range(index, target_index + 1)),
                 ),
             )
         )

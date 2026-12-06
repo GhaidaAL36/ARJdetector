@@ -2,7 +2,7 @@ import re
 
 from camel_tools.utils.dediac import dediac_ar
 
-from app.engine.tags import AL_DET
+from app.engine.tags import AL_DET, VERB
 
 WEAK_LETTERS = ["و", "ي", "ء"]
 SHADDA = "ّ"
@@ -12,6 +12,18 @@ HAMZA_FORMS = "ءأإآئؤ"
 #: text: the tanwīn fatḥ is written ا, and the other endings are ة, ء, ى.
 #: A fact about Arabic orthography, not a tunable list.
 TAMYIZ_ENDINGS = ("ا", "ة", "ء", "ى")
+
+#: How a 3rd-person masculine plural perfect ends: ذهبوا، قالوا، اجتمعوا. It
+#: collides with `TAMYIZ_ENDINGS` above, because that test reads the tanwīn
+#: fatḥ as a bare ا — so the two are indistinguishable by surface alone and
+#: the pos tag has to come into it. A تمييز is SINGULAR, so it can never end
+#: this way; a weak-final مصدر can (نموا، صحوا), which is why the test is
+#: gated on `pos` rather than used on its own. Measured 2026-12-06 over all
+#: 1,543 flags both أفعل rules raise on 300K plus the 103 إضافة re-quote rows:
+#: six targets end in وا, five read `verb` and every one of those five is a
+#: false flag (Ghaida on ذهبوا and on «الأكثر صحواً» — «الأصحّ» does not mean
+#: صحوا), while نموا reads `noun` and keeps its flag.
+PLURAL_VERB_ENDING = "وا"
 
 #: `prc1` values that mean "no proclitic". Anything else in that slot is a
 #: preposition, and a تمييز cannot carry one.
@@ -102,7 +114,7 @@ def classify_measure(raw_pattern):
 
 
 def has_afal_form(raw_pattern, lex="", forced_lemmas=(), surface="",
-                  no_afal_lemmas=(), proclitic="0", determiner="0"):
+                  no_afal_lemmas=(), proclitic="0", determiner="0", pos=""):
     """Can أفعل التفضيل be built from this word?
 
     `raw_pattern` must be the STILL-DIACRITIZED pattern. `classify_measure`
@@ -146,6 +158,13 @@ def has_afal_form(raw_pattern, lex="", forced_lemmas=(), surface="",
     ending in anything else is not a تمييز at all, and the trigger is an
     ordinary comparative adjective — «النسخة الأقل غير المدمجة» is *the cheaper
     version*, with no تفضيل construction in it.
+
+    `pos` is read for one case only, and it is the exception to that ending
+    test rather than a second pos gate: a 3mp perfect ends in وا, which the
+    ending test accepts as a tanwīn ا. A تمييز is singular, so «أكثر العلماء
+    **ذهبوا**» is an ordinary sentence and not this construction. The pos
+    condition is load-bearing — نموا and صحوا are real تمييز that end the same
+    way, and `noun` is what keeps نموا flagging. See `PLURAL_VERB_ENDING`.
     """
     if lex and lex in forced_lemmas:
         return True
@@ -160,6 +179,8 @@ def has_afal_form(raw_pattern, lex="", forced_lemmas=(), surface="",
     if determiner == AL_DET:
         return False
     if MEASURE_II_HOLLOW.search(raw_pattern):
+        return False
+    if pos == VERB and surface.endswith(PLURAL_VERB_ENDING):
         return False
     if surface and not surface.endswith(TAMYIZ_ENDINGS):
         return False

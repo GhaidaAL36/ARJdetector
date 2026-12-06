@@ -7,6 +7,7 @@ from app.engine.tags import (
     NON_GENITIVE_POS,
     NOUN_QUANT,
     PART_NEG,
+    PLURAL_MARKERS,
     PREP,
     PRONOUN_SUFFIXES,
     SENTENCE_END,
@@ -227,6 +228,18 @@ def is_akthar_blocked(disambiguated, index, blocking_lex):
         return False
     previous = disambiguated[index - 1]
     return previous["lex"] == blocking_lex and previous["pos"] == PREP
+
+
+def is_idafa_head(word, pos_pattern_info):
+    if pos_pattern_info.get("prc1") not in NO_PROCLITIC:
+        return False
+    if pos_pattern_info.get("prc0") == AL_DET:
+        return True
+    for suffix in sorted(PRONOUN_SUFFIXES, key=len, reverse=True):
+        if word.endswith(suffix) and len(word) > len(suffix) + 3:
+            if word[: -len(suffix)].endswith(PLURAL_MARKERS):
+                return True
+    return False
 
 
 def is_described_target(pos_pattern_info):

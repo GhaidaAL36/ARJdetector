@@ -76,3 +76,20 @@ PRONOUN_SUFFIXES = frozenset(
         "ي", "نا",                      # 1st person
     }
 )
+
+#: Markers a noun carries directly before a possessive pronoun when it is
+#: plural or ـة-feminine. Used to tell an **إضافة head** from a تمييز: a تمييز
+#: is منصوب نكرة and singular, so it can carry no possessive pronoun at all,
+#: while «أكثر قادتها دهاء» puts the pronoun behind a plural marker
+#: (قادت+ها · سنوات+ها · جنرالات+ها · رهانات+ها · حركات+ها). A bare ة never
+#: appears here because ة before a clitic is written ت.
+#:
+#: This is a SURFACE test on purpose, measured 2026-12-05 over the 1,543 flags
+#: both أفعل rules raise on 300K: it matches exactly 5 targets — the four
+#: known إضافة heads plus حركاتها — and no real تمييز, because an accusative
+#: تمييز writes its tanwin as ا and its stem never ends in a plural marker
+#: (حرمانا، جنونا، عنفوانا، حزنا، يمينا، رفاها all pass). The three principled
+#: fields were tried first and are all unusable: `stt` fires on a third of all
+#: flags, `enc0` reads `3ms_poss` on ordinary ـة-final تمييز AND `0` on
+#: رهاناتها, and `PRONOUN_SUFFIXES` alone hits those same ـاً-final words.
+PLURAL_MARKERS = ("ات", "ة", "ت", "ين", "ون")

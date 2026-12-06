@@ -347,9 +347,19 @@ def test_has_afal_form_needs_no_change_for_this_rule(text, target, expected):
 
 def test_the_definite_target_test_reaches_this_rule_too():
     """Shared decision layer, shared fix. The fault was found on THIS rule's
-    draw — «أكثر الأعضاء إسهاما» is an إضافة, and the rule reads index+1, so
-    it quoted «أكثر الأعضاء». It is 3.2% of the bare trigger against 0.4% of
-    v6.1's, which is why it surfaced here first and is fixed in both."""
+    draw — «أكثر الأعضاء إسهاما» is an إضافة, and the rule read index+1, so it
+    quoted «أكثر الأعضاء». 522 occurrences of the bare trigger against 0 of
+    v6.1's, which is why it surfaced here and is wired in both.
+
+    🔻 **Ghaida ruled 2026-12-05 that the definite إضافة flags**, so the
+    determiner test no longer decides this sentence: the target MOVES to
+    index+2 and the decision runs there. This sentence is still silent, and the
+    reason has changed — `إسهاما` is measure IV, so it has no أفعل of its own.
+    Worth stating plainly, because the sentence this file has used as the
+    determiner test's example was never a حشو case: the 37 flags that gate was
+    recorded as removing were the HEAD word flagging under the wrong quote, not
+    a تمييز being judged. `test_the_definite_idafa_is_judged_at_the_tamyiz`
+    below is what pins the ruling."""
     from app.engine.rule_engine import analyze
 
     assert analyze(rules_path, whitelist_path, "أكثر الأعضاء إسهاما في العمل")[
@@ -362,3 +372,209 @@ def test_the_definite_target_test_reaches_this_rule_too():
             "matches"
         ]
     ] == ["أكثر جمالا"]
+
+
+# --- the إضافة head the determiner test cannot see (2026-12-05) ---
+
+
+@pytest.mark.parametrize(
+    "text, phrase",
+    [
+        #: Ghaida's verdicts, 2026-12-05. All three are حشو, so the fix
+        #: re-quotes rather than silencing — silencing would turn three false
+        #: flags into three missed عرنجية.
+        ("يُعدّ من أكثر قادتها دهاء في تاريخها", "أكثر قادتها دهاء"),      # من أدهى قادتها
+        ("كانت من أكثر سنواتها حرا على الإطلاق", "أكثر سنواتها حرا"),      # أحر سنواتها
+        ("وهو أكثر جنرالاتها مهارة في الميدان", "أكثر جنرالاتها مهارة"),   # أمهر جنرالاتها
+    ],
+)
+def test_an_idafa_head_moves_the_target_to_the_tamyiz(text, phrase):
+    """«أكثر قادتها دهاء» — أكثر heads an إضافة, so the تمييز sits at index+2.
+
+    The rule used to quote «أكثر قادتها», leaving the word it objects to
+    outside the highlight. Neither of the two tests that exist for this shape
+    can see it: a possessive pronoun makes a noun definite WITHOUT the article,
+    so `prc0` is "0" and the determiner test passes it, and the 3fs ـها ends in
+    ا — the same letter an accusative tanwin is written with — so the
+    `TAMYIZ_ENDINGS` test passes it too.
+
+    3 of 985 flags on 300K, measured; v6.1 is 0 of 558, because الأكثر carries
+    the article and cannot head an إضافة in this construction."""
+    from app.engine.rule_engine import analyze
+
+    matches = [
+        m for m in analyze(rules_path, whitelist_path, text)["matches"]
+        if m["rule"] == "أكثر"
+    ]
+    assert [m["flagged_phrase"] for m in matches] == [phrase]
+    #: one span over all three tokens, not two with a hole at the مضاف إليه
+    assert len(matches[0]["spans"]) == 1
+    span = matches[0]["spans"][0]
+    assert text[span["start"]:span["end"]] == phrase
+
+
+def test_the_requote_still_obeys_the_decision_layer():
+    """Moving the target does not bypass any test — it relocates them.
+
+    «أكثر حركاتها المعادية» is the fifth corpus occurrence of the shape, and
+    the word at index+2 is DEFINITE, so the determiner test silences it where
+    before the rule flagged «أكثر حركاتها». The re-quote therefore removes a
+    false flag as well as correcting three spans."""
+    from app.engine.rule_engine import analyze
+
+    assert [
+        m for m in analyze(
+            rules_path, whitelist_path, "ارتكبت أكثر حركاتها المعادية للإنسانية"
+        )["matches"] if m["rule"] == "أكثر"
+    ] == []
+
+
+@pytest.mark.parametrize(
+    "word",
+    #: an accusative تمييز writes its tanwin as ا, so these END in a pronoun
+    #: suffix by coincidence — which is why the surface pronoun paradigm alone
+    #: was unusable and the PLURAL MARKER is the load-bearing half.
+    ["حرمانا", "جنونا", "عنفوانا", "حزنا", "يمينا", "رفاها",
+     #: and a singular ـة noun with a real clitic is not a plural إضافة head
+     "قوتها", "أختها",
+     #: ordinary targets, judged on both sides
+     "شهرة", "عرضة", "دولة", "مهارة", "دهاء", "حرا"],
+)
+def test_the_idafa_test_does_not_fire_on_a_real_tamyiz(word):
+    """Measured over the 1,543 flags both أفعل rules raise on 300K: the shape
+    matches exactly 5 targets and no real تمييز. The three principled fields
+    were tried first and all three are unusable — `stt` fires on a third of
+    all flags, `enc0` reads `3ms_poss` on ordinary ـة-final تمييز and `0` on
+    رهاناتها, and `PRONOUN_SUFFIXES` alone hits the ـاً-final words above."""
+    from app.engine.rule import is_idafa_head
+
+    assert is_idafa_head(word, {"prc0": "0", "prc1": "0"}) is False
+
+
+def test_the_idafa_test_reads_the_surface_plural_marker():
+    from app.engine.rule import is_idafa_head
+
+    bare = {"prc0": "0", "prc1": "0"}
+    assert all(is_idafa_head(w, bare) for w in
+               ("قادتها", "سنواتها", "جنرالاتها", "رهاناتها", "حركاتها"))
+    #: and the article is the other spelling of the same thing
+    assert is_idafa_head("الأعضاء", {"prc0": "Al_det", "prc1": "0"}) is True
+
+
+def test_a_prepositional_head_is_not_an_idafa_head():
+    """«تمسّكوا أكثر بسلميتهم وصوابية» — أكثر is adverbial, and the بـ phrase
+    is its own complement, not a مضاف إليه. The surface shape matches
+    (سلميت+هم), so without the `prc1` guard the re-quote would step past the
+    very test that silences it and judge the next word instead.
+
+    3 of the 13 corpus occurrences of the shape are this — بكوني، بسلميتهم،
+    لتخزينه — all inert today, excluded deliberately rather than by luck."""
+    from app.engine.rule import is_idafa_head
+    from app.engine.rule_engine import analyze
+
+    #: the surface shape alone does match, which is why the guard is needed
+    assert is_idafa_head("بسلميتهم", {"prc0": "0", "prc1": "0"}) is True
+    #: but the real token carries the preposition, so the predicate says no
+    assert is_idafa_head("بسلميتهم", {"prc0": "0", "prc1": "bi_prep"}) is False
+    assert [
+        m for m in analyze(
+            rules_path, whitelist_path, "يحثهم على التمسك أكثر بسلميتهم وصوابية خياراتهم"
+        )["matches"] if m["rule"] == "أكثر"
+    ] == []
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        #: Ghaida's ruling, 2026-12-05: the definite إضافة flags, judged at the
+        #: تمييز. Every flagging word here is one she has already confirmed
+        #: حشو on v6.1's or v6.2's own review — فقرا، شهرة، وضوحا، غباء.
+        ("هم أكثر الناس فقرا في المنطقة", "أكثر الناس فقرا"),
+        ("وهو أكثر الكتاب شهرة في مصر", "أكثر الكتاب شهرة"),
+        #: the بـ rides on the TRIGGER here, not on the مضاف إليه, so the
+        #: quote keeps it — a real corpus sentence, not a constructed one
+        ("أريد أن أقول بأكثر الطرق وضوحا ولا لبس فيها", "بأكثر الطرق وضوحا"),
+        ("أحد أكثر الناس غباء في واشنطن", "أكثر الناس غباء"),
+        #: and the decision layer still runs at the new position, so a تمييز
+        #: with no أفعل of its own keeps passing — measures IV and VIII here
+        ("أكثر الأعضاء إسهاما في العمل", None),
+        ("كان أكثر الطلاب اجتهادا في الصف", None),
+        #: «في أكثر الأحيان كان…» — أكثر is not heading a تفضيل at all, and the
+        #: accusative-ending test catches it at index+2 with no new mechanism
+        ("في أكثر الأحيان كان الأمر صعبا", None),
+    ],
+)
+def test_the_definite_idafa_is_judged_at_the_tamyiz(text, expected):
+    from app.engine.rule_engine import analyze
+
+    phrases = [
+        m["flagged_phrase"]
+        for m in analyze(rules_path, whitelist_path, text)["matches"]
+        if m["rule"] == "أكثر"
+    ]
+    assert phrases == ([expected] if expected else [])
+
+
+def test_the_article_and_the_pronoun_are_one_question():
+    """One entry point, so a caller cannot ask half of it. The two spellings of
+    a definite مضاف إليه reached the rule on opposite days and are the same
+    construction, which is why `is_idafa_head` carries both rather than the
+    finder testing `prc0` beside it."""
+    from app.engine.rule import is_idafa_head
+
+    assert is_idafa_head("الأعضاء", {"prc0": "Al_det", "prc1": "0"}) is True
+    assert is_idafa_head("قادتها", {"prc0": "0", "prc1": "0"}) is True
+    #: a preposition means أكثر is not heading the إضافة at all, either way
+    assert is_idafa_head("بالأعضاء", {"prc0": "Al_det", "prc1": "bi_prep"}) is False
+
+
+def test_a_plural_verb_at_the_target_is_not_a_tamyiz():
+    """«أكثر العلماء ذهبوا إلى أن الحدود كفارة» — *most scholars held that…*,
+    an ordinary Arabic sentence and not this construction. Ghaida judged it a
+    false flag on 2026-12-06, in the 103-row إضافة re-quote review.
+
+    The accusative-ending test cannot reach it on its own: a 3mp perfect ends
+    in وا and `TAMYIZ_ENDINGS` reads that ا as a tanwīn fatḥ. So this is the
+    one place `has_afal_form` consults `pos`, and the condition is what keeps
+    the test from taking real تمييز — see the test below."""
+    from app.engine.morphology import has_afal_form
+    from app.engine.rule_engine import analyze
+
+    assert has_afal_form("1َ2َ3ُوا", "ذهب", surface="ذهبوا", pos="verb") is False
+    assert [
+        m for m in analyze(
+            rules_path, whitelist_path,
+            "قال القاضي عياض: أكثر العلماء ذهبوا إلى أن الحدود كفارة",
+        )["matches"] if m["rule"] == "أكثر"
+    ] == []
+
+
+def test_the_plural_verb_test_is_gated_on_pos_because_a_tamyiz_can_end_that_way():
+    """`نموا` and `صحوا` are real تمييز of a weak-final root, and they end in
+    وا exactly like a 3mp perfect — so the bare ending test would silence
+    them. `pos` separates the two cases, and it is the whole reason the test
+    is safe: measured 2026-12-06 over all 1,543 flags both أفعل rules raise on
+    300K plus the 103 re-quote rows, six targets end in وا — five read `verb`
+    and are false flags, while نموا reads `noun` and keeps its flag.
+
+    «الأكثر صحواً» is the fifth, and it reads `verb` although it is a real
+    تمييز. Ghaida ruled it valid on 2026-12-06 — «الأصحّ» does not mean صحوا —
+    so silencing it costs nothing, which is what makes the whole test free
+    rather than a trade against the invariant."""
+    from app.engine.morphology import has_afal_form
+    from app.engine.rule_engine import analyze
+
+    #: the same ending, read as a noun, still answers yes
+    assert has_afal_form("1ُ2ُوّاً", "نمو", surface="نموا", pos="noun") is True
+    assert [
+        m["flagged_phrase"] for m in analyze(
+            rules_path, whitelist_path, "الدول الأكثر نموا في العالم"
+        )["matches"] if m["rule"] == "الأكثر"
+    ] == ["الأكثر نموا"]
+    #: and v6.1's own side of it goes silent
+    assert [
+        m for m in analyze(
+            rules_path, whitelist_path,
+            "كنت في هذه المجموعة نبتة نشاز لأني الأكثر صحواً بسبب قدومي المتأخر",
+        )["matches"] if m["rule"] == "الأكثر"
+    ] == []
