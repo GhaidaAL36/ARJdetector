@@ -32,5 +32,12 @@
       "أكثر"
     ],
     "trigger_proclitic": "0"
+  },
+  "ahad": {
+    "rule_id": "أحد",
+    "trigger_lex": [
+      "أحد"
+    ],
+    "passing_genitive_num": "s"
   }
 }

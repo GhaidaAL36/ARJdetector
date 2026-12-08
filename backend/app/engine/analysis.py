@@ -14,6 +14,12 @@ UNANALYSED = {
     "raw_pattern": "",
     "lex": "",
     "prc0": "0",
+    #: 🔴 `num` must NOT default to "s". v6.3's genitive test is a deny-list —
+    #: pass only on a clearly singular genitive, flag otherwise (Ghaida's
+    #: ruling, 2026-12-05) — so a default of "s" would make every unanalysed
+    #: token silence its sentence, which is the one direction that rule may
+    #: not fail in. "" is not "s", so an unanalysed genitive flags.
+    "num": "",
     "prc1": "0",
     "prc2": "0",
 }
@@ -52,6 +58,19 @@ def get_pos_and_pattern_in_context(tokens):
         #: needs a measure must use this and not `pattern`.
         raw_pattern = top_analysis.get("pattern", "")
         lex = normalize_lookup_key(dediac_ar(top_analysis.get("lex", "")))
+        #: grammatical number of the token, which v6.3 reads on the genitive
+        #: after an أفعل head: التفضيل governs a plural («أحد أهم الأسباب»)
+        #: while an ordinary partitive إضافة governs a singular («أحد أعضاء
+        #: المجلس»). The head's own analysis cannot separate those — أشهر
+        #: comes back as the plural *months* in all 22 corpus occurrences of
+        #: the تفضيل reading — so the number of the NEXT token is the signal,
+        #: measured at V63-3 and scored at V63-6.
+        #:
+        #: 🔴 It takes values beyond s/p/d: "na" and "-" both occur, and
+        #: neither means singular. Reading either as singular silences a real
+        #: case, which a probe did on 2026-12-06 and reported 65 misses where
+        #: there are 39.
+        num = top_analysis.get("num", "")
         prc2 = top_analysis.get("prc2", "")
         prc1 = top_analysis.get("prc1", "")
         prc0 = top_analysis.get("prc0", "")
@@ -61,6 +80,7 @@ def get_pos_and_pattern_in_context(tokens):
                 "pattern": pattern,
                 "raw_pattern": raw_pattern,
                 "lex": lex,
+                "num": num,
                 "prc0": prc0,
                 "prc1": prc1,
                 "prc2": prc2,

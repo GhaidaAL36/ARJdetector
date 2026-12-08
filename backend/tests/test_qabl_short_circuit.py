@@ -40,7 +40,15 @@ WHITELIST = reader(whitelist_path)
 #: before its finder exists (V62-8/10) — bare «أكثر» is as visible in the raw
 #: tokens as «الأكثر» is, so the decision was never in doubt. It is NOT in
 #: `RULE_GATES` below, because a gate test needs a finder to gate.
-SURFACE_RULE_KEYS = ("trigger_word", "qabl", "akthar", "akthar_tamyiz")
+#:
+#: `ahad` (GH120) joins on the same terms with V63-8's config block. «أحد» and
+#: «إحدى» are ordinary tokens, so the text decides — and note this is a
+#: classification of the TRIGGER, not of the rule's decision: GH120 needs the
+#: model for the genitive's `num`, exactly as v6.1 needs it for the target's
+#: measure, and neither of those makes a rule lemma-gated. `LEMMA_RULE_KEYS`
+#: means «this rule cannot know whether it has a candidate without the
+#: model», which is false here.
+SURFACE_RULE_KEYS = ("trigger_word", "qabl", "akthar", "akthar_tamyiz", "ahad")
 
 QABL_SPEC = RULES["qabl"]
 
@@ -75,6 +83,13 @@ def run_with(rules, words):
         "app.engine.rule_engine.find_akthar_matches", return_value=[]
     ), patch(
         "app.engine.rule_engine.find_akthar_tamyiz_matches", return_value=[]
+    ), patch(
+        #: every finder is patched out so the test is about the GATE, not about
+        #: any rule's logic. A seventh rule must be added here or it runs
+        #: against the mocked `[{}]` analyses and raises — which is how V63-11
+        #: found this line, and it is the same shared-test-file lesson v6.2
+        #: recorded for `tests/test_suggestions.py`.
+        "app.engine.rule_engine.find_ahad_matches", return_value=[]
     ):
         analyze(rules_path, whitelist_path, " ".join(words))
     return disambiguator

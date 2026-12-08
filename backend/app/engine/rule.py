@@ -1,10 +1,12 @@
 from app.engine.tags import (
+    ALIF_FORMS,
     AL_DET,
     DESCRIPTOR_POS,
     NON_DESCRIBED_POS,
     NO_PROCLITIC,
     NOUN,
     NON_GENITIVE_POS,
+    NON_HEAD_POS,
     NOUN_QUANT,
     PART_NEG,
     PLURAL_MARKERS,
@@ -246,6 +248,25 @@ def is_described_target(pos_pattern_info):
     return pos_pattern_info["pos"] not in NON_DESCRIBED_POS
 
 
+def is_ahad_trigger(tokens, index, disambiguated, trigger_lexes,
+                    mistagged_surfaces=None):
+    if disambiguated[index]["lex"] in trigger_lexes:
+        return True
+    return tokens[index][1] in (mistagged_surfaces or ())
+
+
+def is_tafdil_genitive(pos_pattern_info, passing_num):
+    return pos_pattern_info.get("num") != passing_num
+
+
+def is_afal_head(word, pos_pattern_info):
+    if pos_pattern_info["pos"] in NON_HEAD_POS:
+        return False
+    if pos_pattern_info.get("prc0") == AL_DET:
+        return False
+    return word.startswith(ALIF_FORMS)
+
+
 def get_akthar_explanation():
     return "تفضيل مُركَّب بدل صيغة أفعل"
 
@@ -260,6 +281,14 @@ def get_akthar_tamyiz_explanation():
 
 def get_akthar_tamyiz_suggestion():
     return "يمكن استبدال «أكثر + تمييز» بصيغة أفعل مباشرة"
+
+
+def get_ahad_explanation():
+    return "حشو في «أحد» قبل أفعل التفضيل"
+
+
+def get_ahad_suggestion():
+    return "يمكن استبدال «أحد + أفعل» بـ«من + أفعل»"
 
 
 def get_qabl_explanation():

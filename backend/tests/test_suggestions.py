@@ -71,6 +71,16 @@ RULE_OUTPUT = {
         rule_module.get_akthar_tamyiz_explanation,
         ["هي أكثر جمالا من أختها", "هو أكثر شهرة من غيره"],
     ),
+    #: GH120, added with the finder in the SAME change — v6.2 shipped outside
+    #: this registry for a day and its explanation was byte-identical to
+    #: v6.1's, which `test_no_two_rules_share_a_message` would have caught had
+    #: the entry existed. A missing entry fails nothing, which is what makes
+    #: it worth doing here rather than later.
+    RULES["ahad"]["rule_id"]: (
+        rule_module.get_ahad_suggestion,
+        rule_module.get_ahad_explanation,
+        ["هذا أحد أهم الكتب في المكتبة", "هي إحدى أكبر الشركات في البلاد"],
+    ),
 }
 
 

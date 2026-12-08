@@ -67,6 +67,41 @@ NON_DESCRIBED_POS = frozenset(
     }
 )
 
+PART_DET = "part_det"
+PART_FOCUS = "part_focus"
+PART_FUT = "part_fut"
+PART_INTERROG = "part_interrog"
+PART_RESTRICT = "part_restrict"
+PART_VOC = "part_voc"
+PRON_EXCLAM = "pron_exclam"
+INTERJ = "interj"
+LATIN = "latin"
+
+#: pos tags that cannot head the إضافة after «أحد / إحدى». A DENY-list, same
+#: polarity and same reason as `NON_GENITIVE_POS` and `NON_DESCRIBED_POS`: an
+#: unfamiliar tag must reach the decision rather than silence it.
+#:
+#: The membership is the probes' own list **verbatim**, which is what lets
+#: V63-4's ladder and V63-6's scores transfer to the shipped rule — change a
+#: member and those numbers stop describing this code. It stops 671 of 7,106
+#: trigger occurrences (9.4%), and the commonest are alif-initial function
+#: words the أفعل shape test cannot see: أن 64 · إلى · أو · إن, beside في 106
+#: and من 104.
+#:
+#: 🔶 `foreign` is deliberately OUT, unlike `NON_DESCRIBED_POS`. v5 measured
+#: أحد itself coming back `foreign` in real corpus text, and a foreign-tagged
+#: alif-initial token in the head slot is more likely a mistagged Arabic word
+#: than a real exclusion — silencing it would be a missed عرنجية, and that is
+#: the direction this list may not fail in.
+NON_HEAD_POS = frozenset(
+    {
+        PUNC, PREP, CONJ, CONJ_SUB, PART, PART_NEG, PART_VERB,
+        PART_DET, PART_FOCUS, PART_FUT, PART_INTERROG, PART_RESTRICT,
+        PART_VOC, PRON, PRON_REL, PRON_DEM, PRON_INTERROG, PRON_EXCLAM,
+        ABBREV, DIGIT, ADV, ADV_REL, ADV_INTERROG, INTERJ, LATIN,
+    }
+)
+
 # --- Arabic orthography ---
 
 PRONOUN_SUFFIXES = frozenset(
@@ -93,3 +128,34 @@ PRONOUN_SUFFIXES = frozenset(
 #: flags, `enc0` reads `3ms_poss` on ordinary ـة-final تمييز AND `0` on
 #: رهاناتها, and `PRONOUN_SUFFIXES` alone hits those same ـاً-final words.
 PLURAL_MARKERS = ("ات", "ة", "ت", "ين", "ون")
+
+#: The alif an أفعل opens with, in every spelling real text uses. أَفْعَل،
+#: أَفْعال and أَفْعُل all begin here — which is exactly why the shape alone
+#: cannot decide this rule's verdict (V63-3: «أحد أعضاء المجلس» is a broken
+#: plural and فصيح), and why it is used only to find the slot the genitive
+#: test then decides.
+ALIF_FORMS = ("ا", "أ", "إ", "آ")
+
+#: Arabic's cardinals from three to ten, which govern a plural genitive — so
+#: «أحد أهم **أربع** جزرٍ» puts the real plural at index+3, exactly as a
+#: coordinated أفعل does, and reading the adjacent token instead silences the
+#: sentence. Measured 2026-12-06: 4 occurrences in 300K, and fixing them cost
+#: no new miss and no new false flag.
+#:
+#: 🔴 There is no numeral `pos` to test instead — `أربع` comes back
+#: `pos=noun_prop` and `عشرة` comes back `pos=noun`, so the slot's tag carries
+#: nothing. Lesson 1, on a field nothing in `app/` had read.
+#:
+#: It is here rather than in `data/` because it is a **closed class the
+#: grammar fixes**, like `PRONOUN_SUFFIXES` above — Arabic has these cardinals
+#: and no more of them. Changing it does not configure the rule, it breaks it,
+#: which is this project's own test for what may not live in a config file.
+#: Both hamza spellings are listed because the comparison is against a
+#: dediacritized `lex` and nothing folds the hamza for it.
+CARDINALS = frozenset(
+    {
+        "ثلاث", "ثلاثة", "أربع", "اربع", "أربعة", "اربعة",
+        "خمس", "خمسة", "ست", "ستة", "سبع", "سبعة",
+        "ثمان", "ثماني", "ثمانية", "تسع", "تسعة", "عشر", "عشرة",
+    }
+)

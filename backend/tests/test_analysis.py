@@ -27,6 +27,11 @@ def test_extracts_pos_pattern_lex_for_single_word():
             "pattern": "م123",
             "raw_pattern": "مَ1ْ2َ3ٍ",
             "lex": "مصنع",
+            #: v6.3 reads `num` on the genitive after an أفعل head. The fake
+            #: analysis carries no `num` key, and "" is the right answer for
+            #: that — it is not "s", so a deny-list genitive test flags rather
+            #: than silencing, which is the safe direction.
+            "num": "",
             "prc0": "",
             "prc1": "",
             "prc2": "",
@@ -269,3 +274,33 @@ def test_the_raw_pattern_keeps_the_diacritics_the_measure_test_needs():
 
     assert classify_measure(target["pattern"]) == "I"
     assert classify_measure(target["raw_pattern"]) == "VIII"
+
+
+def test_num_is_read_from_the_real_analysis_and_separates_the_two_idafas():
+    """v6.3's whole verdict rests on this one field, so it is pinned against
+    real CAMeL rather than a fake: التفضيل governs a PLURAL genitive while an
+    ordinary partitive إضافة governs a singular, and the head's own analysis
+    cannot tell them apart (V63-3 — أشهر comes back as the plural *months* in
+    all 22 corpus occurrences of the تفضيل reading).
+
+    This is the guard for the entire rule, the same role
+    `test_...raw_pattern...` plays for v6.1's measure test. Without `num` on
+    the pipeline's dict the decision layer has nothing to read.
+    """
+    from app.text.preprocessor import preprocess
+
+    def num_of(text, surface):
+        tokens = preprocess(text)
+        info = get_pos_and_pattern_in_context(tokens)
+        index = next(i for i, word in tokens if word == surface)
+        return info[index]["num"]
+
+    #: التفضيل — «أحد أهم الأسباب», the genitive is plural, so this flags
+    assert num_of("هذا أحد أهم الأسباب في القضية", "الأسباب") == "p"
+    #: the partitive — «أحد أعضاء المجلس», the genitive is singular and
+    #: أعضاء is itself the plural doing the partitive's work, so this passes
+    assert num_of("التقى أحد أعضاء المجلس بالوزير", "المجلس") == "s"
+    assert num_of("التقى أحد أعضاء المجلس بالوزير", "أعضاء") == "p"
+    #: and a preposition reads "na" — not "s", so a deny-list genitive test
+    #: flags on it rather than silencing, which is the safe direction
+    assert num_of("هذا أحد أهم الأسباب في القضية", "في") == "na"

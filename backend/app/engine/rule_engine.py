@@ -3,7 +3,16 @@ import re
 from app.rules.rule_loader import reader
 from app.text.preprocessor import align_tokens, preprocess
 from app.engine.analysis import get_pos_and_pattern_in_context
-from app.engine.tags import BI_PREP, NOUN, SENTENCE_END, VERB
+from app.engine.tags import (
+    ALIF_FORMS,
+    BI_PREP,
+    CARDINALS,
+    NOUN,
+    PRON_DEM,
+    SENTENCE_END,
+    VERB,
+    WAW_PROCLITICS,
+)
 from app.engine.rule import (
     complement_head_index,
     is_akthar_trigger,
@@ -14,6 +23,11 @@ from app.engine.rule import (
     get_akthar_suggestion,
     get_akthar_tamyiz_explanation,
     get_akthar_tamyiz_suggestion,
+    is_afal_head,
+    is_ahad_trigger,
+    is_tafdil_genitive,
+    get_ahad_explanation,
+    get_ahad_suggestion,
     is_qam_trigger,
     is_duty_noun,
     is_licensed_pair,
@@ -90,6 +104,52 @@ def qam_complement_index(
             return position
 
     return None
+
+
+#: Where the إضافة's genitive sits after an أفعل head — not always i+1. Two
+#: shapes put it one token further on, and both were silent misses while the
+#: scan read the adjacent token only (V63-6):
+#:
+#:     أحد أهم «وأبرز» قيم رياضة الجوجيتسو     a coordinated أفعل head
+#:     أحد أهم «أربع» جزرٍ في العالم            a cardinal numeral
+#:     وأحد أبرز «هذه» الفنادق في الولايات      a demonstrative
+#:
+#: Measured over 300K on 2026-12-06, scoring both scans on ONE pass so the
+#: comparison is not two runs apart: the scan moves 11 occurrences, **fixes 8
+#: misses, creates 0 new misses and 0 new false flags**. The broken-plural
+#: class is byte-identical either way, because neither shape occurs in it.
+#: It steps over at most ONE token, because that is what the corpus shows;
+#: widening it further is a separate measurement on its own pass.
+#:
+#: 🔴 `prc2` identifies the coordinated head, never `pos`. «وأبرز» comes back
+#: `verb` and «وأخطر» comes back `noun` in the same construction, so a pos
+#: test would catch one and miss the other. `WAW_PROCLITICS` already
+#: enumerates all three values CAMeL uses for one و — v2's own و-chain lesson
+#: arriving in a different rule.
+#:
+#: The DEMONSTRATIVE member shipped later, 2026-12-07, and it was found the
+#: hard way: by Nawwaf's regex catching «وأحد أبرز هذه الفنادق» on V63-14's
+#: natural draw, where our rule passed it. Scored on its own pass against the
+#: shipped scan as the baseline — **2 real misses fixed, 0 new misses**, and
+#: 1 correct pass turned into a flag (a broken-plural head whose word at i+3
+#: reads `na`), which is the tolerated direction. His-list misses 18 -> 16.
+#:
+#: 🔧 It also corrected the record rather than only the code: both rows it
+#: fixes had been filed as yardstick noise in the hand classification of
+#: V63-6's misses, which is why the gap was recorded as 2.7% instead of 3.3%.
+#: A cause can hide inside a misclassification — see CLAUDE.md's header.
+def ahad_genitive_index(tokens, head_index, disambiguated):
+    at = head_index + 1
+    if at >= len(tokens):
+        return None
+
+    info = disambiguated[at]
+    lex = info["lex"]
+    coordinated = info.get("prc2") in WAW_PROCLITICS and lex.startswith(ALIF_FORMS)
+    if coordinated or lex in CARDINALS or info["pos"] == PRON_DEM:
+        at += 1
+
+    return at if at < len(tokens) else None
 
 
 def find_bshakl_matches(rules, whitelist, tokens, disambiguated, token_spans=None):
@@ -563,6 +623,96 @@ def has_qabl_candidate(rules, tokens):
     )
 
 
+#: GH120's trigger on the surface. Deliberately WIDER than `is_ahad_trigger`:
+#: it keeps the و ف ب ل ك proclitics and does not anchor the end, so أحداث،
+#: أحدث، إحداث and أحدهم all reach the lemma test and are rejected THERE
+#: rather than dropped before the model runs. A cheap pre-check narrower than
+#: the thing it gates fails invisibly, because the guarded code never runs.
+#:
+#: It must also admit «وإحدى», whose lemma is واحد — the measured mistag the
+#: override recovers. The leading [وف] is what does that.
+AHAD_SURFACE = re.compile(r"^[وف]?[بلك]?[اأإ]حد")
+
+
+def has_ahad_candidate(rules, tokens):
+    spec = rules.get("ahad") or {}
+    if not spec.get("trigger_lex"):
+        return False
+    return any(AHAD_SURFACE.match(word) for _, word in tokens)
+
+
+def find_ahad_matches(rules, whitelist, tokens, disambiguated, token_spans=None):
+    """GH120 — «أحد / إحدى أهمّ», the seventh rule.
+
+    Not the أفعل mechanism its two siblings share: the أفعل is already in the
+    sentence and the question is whether أحد is redundant before it. So
+    nothing here calls `has_afal_form`, and the decision is a construction
+    test on the GENITIVE — التفضيل governs a plural, an ordinary partitive
+    إضافة governs a singular.
+
+        is_ahad_trigger       lemma + the «وإحدى» mistag
+        is_afal_head          pos deny-list, not definite, أفعل-shaped
+        ahad_genitive_index   i+1, or i+2 past a coordinated أفعل / a cardinal
+        is_tafdil_genitive    flag unless the genitive is CLEARLY singular
+
+    🔴 **It ships with a measured gap of 13 of 481 occurrences (2.7%)** — a
+    plural genitive CAMeL reads singular, carrying no plural marker Arabic
+    writes (فلاسفة، دور، معارض، كتاب). That is a silent miss, the one
+    direction this project's invariant forbids, and it is pinned as a passing
+    test in `tests/test_ahad.py` so the suite records it rather than only
+    this docstring.
+    """
+    spec = rules.get("ahad") or {}
+    if not spec.get("trigger_lex"):
+        return []
+
+    rule_id = spec.get("rule_id", "أحد")
+    passing_num = spec["passing_genitive_num"]
+    mistagged = (whitelist.get("ahad") or {}).get("mistagged_surfaces", [])
+    matches = []
+
+    for index, word in tokens:
+        if not is_ahad_trigger(tokens, index, disambiguated, spec["trigger_lex"],
+                               mistagged):
+            continue
+
+        head_index = index + 1
+        if head_index >= len(tokens):
+            continue
+        if not is_afal_head(tokens[head_index][1], disambiguated[head_index]):
+            continue
+
+        genitive_index = ahad_genitive_index(tokens, head_index, disambiguated)
+        if genitive_index is None:
+            continue
+        if not is_tafdil_genitive(disambiguated[genitive_index], passing_num):
+            continue
+
+        #: the whole construction is quoted, trigger through genitive, because
+        #: the correction is «أحد أهم الكتب» -> «من أهمّ الكتب» and the
+        #: genitive is what shows it IS the construction. The tokens are
+        #: consecutive even when the scan stepped over one, so `spans_for`
+        #: merges them into a single highlight.
+        quoted = " ".join(
+            tokens[position][1] for position in range(index, genitive_index)
+        )
+        matches.append(
+            (
+                index,
+                build_match(
+                    quoted,
+                    tokens[genitive_index][1],
+                    rule_id,
+                    get_ahad_explanation(),
+                    get_ahad_suggestion(),
+                    spans_for(token_spans, range(index, genitive_index + 1)),
+                ),
+            )
+        )
+
+    return matches
+
+
 def analyze(path, whitelist_path, text):
     rules = reader(path)
     whitelist = reader(whitelist_path)
@@ -579,6 +729,7 @@ def analyze(path, whitelist_path, text):
         and not has_qabl_candidate(rules, tokens)
         and not has_akthar_candidate(rules, tokens)
         and not has_akthar_tamyiz_candidate(rules, tokens)
+        and not has_ahad_candidate(rules, tokens)
     ):
         return build_response([])
 
@@ -593,6 +744,7 @@ def analyze(path, whitelist_path, text):
     found.extend(
         find_akthar_tamyiz_matches(rules, whitelist, tokens, disambiguated, token_spans)
     )
+    found.extend(find_ahad_matches(rules, whitelist, tokens, disambiguated, token_spans))
     found.sort(key=lambda pair: pair[0])
 
     return build_response([match for _, match in found])
