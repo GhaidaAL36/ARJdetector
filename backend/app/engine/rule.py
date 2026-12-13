@@ -255,6 +255,18 @@ def is_ahad_trigger(tokens, index, disambiguated, trigger_lexes,
     return tokens[index][1] in (mistagged_surfaces or ())
 
 
+def is_wahid_trigger(tokens, index, disambiguated, trigger_lexes, prep_lex):
+    if disambiguated[index]["lex"] not in trigger_lexes:
+        return False
+    following = index + 1
+    if following >= len(tokens):
+        return False
+    info = disambiguated[following]
+    if info["pos"] != PREP or info["lex"] != prep_lex:
+        return False
+    return tokens[following][1].endswith(prep_lex)
+
+
 def is_tafdil_genitive(pos_pattern_info, passing_num):
     return pos_pattern_info.get("num") != passing_num
 
@@ -289,6 +301,14 @@ def get_ahad_explanation():
 
 def get_ahad_suggestion():
     return "يمكن استبدال «أحد + أفعل» بـ«من + أفعل»"
+
+
+def get_wahid_explanation():
+    return "حشو في «واحد» قبل «من» وأفعل التفضيل"
+
+
+def get_wahid_suggestion():
+    return "يمكن حذف «واحد» والاكتفاء بـ«من + أفعل»"
 
 
 def get_qabl_explanation():

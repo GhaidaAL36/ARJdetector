@@ -28,6 +28,9 @@ from app.engine.rule import (
     is_tafdil_genitive,
     get_ahad_explanation,
     get_ahad_suggestion,
+    is_wahid_trigger,
+    get_wahid_explanation,
+    get_wahid_suggestion,
     is_qam_trigger,
     is_duty_noun,
     is_licensed_pair,
@@ -713,6 +716,90 @@ def find_ahad_matches(rules, whitelist, tokens, disambiguated, token_spans=None)
     return matches
 
 
+#: AR012's trigger on the surface. Deliberately WIDER than `is_wahid_trigger`:
+#: any token carrying «حد» reaches the lemma test, because the lemma واحد is
+#: also what CAMeL gives «وإحدى» (v6.3's measured mistag), and a pre-check
+#: narrower than the thing it gates fails invisibly — lesson 5.
+WAHID_SURFACE = "حد"
+
+
+def has_wahid_candidate(rules, tokens):
+    spec = rules.get("wahid") or {}
+    if not spec.get("trigger_lex"):
+        return False
+    return any(WAHID_SURFACE in word for _, word in tokens)
+
+
+def find_wahid_matches(rules, whitelist, tokens, disambiguated, token_spans=None):
+    """AR012 — «واحد / واحدة من أهمّ», the eighth rule (v6.4).
+
+    GH120 with «واحد من» in front of the أفعل instead of «أحد». So the
+    trigger is new and everything after it is v6.3's, called unchanged with
+    the head at i+2 instead of i+1:
+
+        is_wahid_trigger      lex واحد, then «من» read as a preposition
+                              and carrying no pronoun («منهم» is out)
+        is_afal_head          pos deny-list, not definite, alif-initial
+        ahad_genitive_index   the next token, or one further past a
+                              coordinated أفعل / a cardinal / a demonstrative
+        is_tafdil_genitive    flag unless the genitive is CLEARLY singular
+
+    Measured before it was written (scripts/v6/probe_wahid_decision.py,
+    300K, 2026-12-13): 377 flags, 239 shared with Nawwaf's AR012 regex, 138
+    ours only, 10 his only. The 10 are v6.3's own known gap — a broken
+    plural CAMeL reads singular («أكبر معارض», «أكثر كتاب») — so this rule
+    inherits that silent-miss class rather than adding a new one.
+
+    No override list: one lemma covers every form (V64 probe, 965 of 965).
+    """
+    spec = rules.get("wahid") or {}
+    if not spec.get("trigger_lex"):
+        return []
+
+    rule_id = spec.get("rule_id", "واحد من")
+    prep_lex = spec["partitive_prep_lex"]
+    passing_num = spec["passing_genitive_num"]
+    matches = []
+
+    for index, word in tokens:
+        if not is_wahid_trigger(tokens, index, disambiguated, spec["trigger_lex"],
+                                prep_lex):
+            continue
+
+        head_index = index + 2
+        if head_index >= len(tokens):
+            continue
+        if not is_afal_head(tokens[head_index][1], disambiguated[head_index]):
+            continue
+
+        genitive_index = ahad_genitive_index(tokens, head_index, disambiguated)
+        if genitive_index is None:
+            continue
+        if not is_tafdil_genitive(disambiguated[genitive_index], passing_num):
+            continue
+
+        #: quoted trigger through genitive, as v6.3 does: the correction is a
+        #: deletion of «واحد», and the genitive is what shows it is التفضيل.
+        quoted = " ".join(
+            tokens[position][1] for position in range(index, genitive_index)
+        )
+        matches.append(
+            (
+                index,
+                build_match(
+                    quoted,
+                    tokens[genitive_index][1],
+                    rule_id,
+                    get_wahid_explanation(),
+                    get_wahid_suggestion(),
+                    spans_for(token_spans, range(index, genitive_index + 1)),
+                ),
+            )
+        )
+
+    return matches
+
+
 def analyze(path, whitelist_path, text):
     rules = reader(path)
     whitelist = reader(whitelist_path)
@@ -730,6 +817,7 @@ def analyze(path, whitelist_path, text):
         and not has_akthar_candidate(rules, tokens)
         and not has_akthar_tamyiz_candidate(rules, tokens)
         and not has_ahad_candidate(rules, tokens)
+        and not has_wahid_candidate(rules, tokens)
     ):
         return build_response([])
 
@@ -745,6 +833,7 @@ def analyze(path, whitelist_path, text):
         find_akthar_tamyiz_matches(rules, whitelist, tokens, disambiguated, token_spans)
     )
     found.extend(find_ahad_matches(rules, whitelist, tokens, disambiguated, token_spans))
+    found.extend(find_wahid_matches(rules, whitelist, tokens, disambiguated, token_spans))
     found.sort(key=lambda pair: pair[0])
 
     return build_response([match for _, match in found])

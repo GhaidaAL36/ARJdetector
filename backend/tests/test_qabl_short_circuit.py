@@ -48,7 +48,12 @@ WHITELIST = reader(whitelist_path)
 #: measure, and neither of those makes a rule lemma-gated. `LEMMA_RULE_KEYS`
 #: means «this rule cannot know whether it has a candidate without the
 #: model», which is false here.
-SURFACE_RULE_KEYS = ("trigger_word", "qabl", "akthar", "akthar_tamyiz", "ahad")
+#:
+#: `wahid` (AR012, v6.4) joins on the same terms: «واحد … من» is visible in
+#: the raw tokens.
+SURFACE_RULE_KEYS = (
+    "trigger_word", "qabl", "akthar", "akthar_tamyiz", "ahad", "wahid",
+)
 
 QABL_SPEC = RULES["qabl"]
 
@@ -90,6 +95,8 @@ def run_with(rules, words):
         #: found this line, and it is the same shared-test-file lesson v6.2
         #: recorded for `tests/test_suggestions.py`.
         "app.engine.rule_engine.find_ahad_matches", return_value=[]
+    ), patch(
+        "app.engine.rule_engine.find_wahid_matches", return_value=[]
     ):
         analyze(rules_path, whitelist_path, " ".join(words))
     return disambiguator

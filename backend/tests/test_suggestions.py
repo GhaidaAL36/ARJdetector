@@ -81,6 +81,12 @@ RULE_OUTPUT = {
         rule_module.get_ahad_explanation,
         ["هذا أحد أهم الكتب في المكتبة", "هي إحدى أكبر الشركات في البلاد"],
     ),
+    #: AR012 (v6.4), in the same change as its finder — the lesson above.
+    RULES["wahid"]["rule_id"]: (
+        rule_module.get_wahid_suggestion,
+        rule_module.get_wahid_explanation,
+        ["يعد هذا الكتاب واحدا من أهم الكتب", "وهي واحدة من أكبر الشركات في البلاد"],
+    ),
 }
 
 

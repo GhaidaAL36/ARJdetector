@@ -39,5 +39,13 @@
       "أحد"
     ],
     "passing_genitive_num": "s"
+  },
+  "wahid": {
+    "rule_id": "واحد من",
+    "trigger_lex": [
+      "واحد"
+    ],
+    "partitive_prep_lex": "من",
+    "passing_genitive_num": "s"
   }
 }
