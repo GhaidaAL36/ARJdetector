@@ -279,10 +279,45 @@ def test_the_draft_message_strings():
          "pronoun after the root"),
         ("ويستخدم في ذلك مكيال واحد من الكلور ( 5 % ) يضاف إلى الماء",
          "ال-spelled"),
+        # 2026-12-16, both from the 1M blind draws: a proper noun is no أفعل.
+        ("وكان قد أعلن احتجاز سفينة على متنها مواطنون من روسيا وأوكرانيا وواحد من أذربيجان .",
+         "proper noun"),
+        ("رحلة واحدة من اسرائيل الى ابوظبي يقول اردوغان كيف يقبلون في ابوظبي ذلك",
+         "proper noun"),
     ],
 )
 def test_a_head_that_is_not_afal_passes(text, shape):
     assert wahid_matches(text) == [], shape
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Ghaida's core-draw verdicts, 2026-12-16 (#5, #8, #16).
+        "وهو واحد من أكثر من 100 مليون شخص تلقوا اللقاح",
+        "كان واحد من أكثر من 1400 شخص على متن السفينة",
+        "لكنه الآن، واحد من أغنى 100 شخص في العالم",
+    ],
+)
+def test_a_preposition_or_digit_in_the_genitive_slot_passes(text):
+    """A preposition or a written number has no singular/plural reading, so
+    the deny-list polarity flagged it. Ghaida ruled all three false flags."""
+    assert wahid_matches(text) == []
+
+
+def test_a_quote_mark_in_the_genitive_slot_is_not_silenced():
+    """Punctuation is deliberately left out of the genitive check: a quote
+    mark often stands before the real plural, as in 4 of 300K's flags."""
+    from app.engine.tags import NON_WAHID_GENITIVE_POS, PUNC
+
+    assert PUNC not in NON_WAHID_GENITIVE_POS
+
+
+def test_the_genitive_check_does_not_touch_v63():
+    from app.engine.rule_engine import find_ahad_matches
+    import inspect
+
+    assert "NON_WAHID_GENITIVE_POS" not in inspect.getsource(find_ahad_matches)
 
 
 def test_a_verb_misreading_keeps_the_root_letter_test_from_silencing_a_real_afal():

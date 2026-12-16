@@ -166,6 +166,13 @@ CARDINALS = frozenset(
 #: the very pattern of a real أفعل (آمن), so no shape test can stand in.
 ORDINAL_HEADS = frozenset({"أول", "أولى", "أوائل", "آخر", "أواخر"})
 
+#: What can never be the genitive of «واحد من + أفعل»: a preposition
+#: («واحد من أكثر من 100 مليون» — أكثر is the comparative, not التفضيل) or a
+#: written number («واحد من أغنى 100 شخص»). Ghaida ruled both false flags on
+#: the AR012 core draw, 2026-12-16. Punctuation is deliberately NOT here: a
+#: quote mark often sits before the real plural («كواحد من أبرز "…").
+NON_WAHID_GENITIVE_POS = frozenset({PREP, DIGIT})
+
 #: The short vowels, shadda, sukun and dagger alif — stripped from a raw
 #: CAMeL pattern so its letters and radical digits can be compared.
 HARAKAT = frozenset("\u064b\u064c\u064d\u064e\u064f\u0650\u0651\u0652\u0670")

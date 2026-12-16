@@ -7,6 +7,7 @@ from app.engine.tags import (
     ALIF_FORMS,
     BI_PREP,
     CARDINALS,
+    NON_WAHID_GENITIVE_POS,
     NOUN,
     PRON_DEM,
     SENTENCE_END,
@@ -741,11 +742,13 @@ def find_wahid_matches(rules, whitelist, tokens, disambiguated, token_spans=None
         is_wahid_trigger      lex واحد, then «من» read as a preposition
                               and carrying no pronoun («منهم» is out)
         is_afal_head          pos deny-list, not definite, alif-initial
-        is_non_afal_head      AR012 only: ال-spelled, a number or ordinal,
-                              a derived مصدر (ٱ/إ), a أفعال plural, a pronoun
-                              after the root, or a root-letter أ   -> silent
+        is_non_afal_head      AR012 only: ال-spelled, a proper noun, a
+                              number or ordinal, a derived مصدر (ٱ/إ), a
+                              أفعال plural, a pronoun after the root, or a
+                              root-letter أ                        -> silent
         ahad_genitive_index   the next token, or one further past a
                               coordinated أفعل / a cardinal / a demonstrative
+        genitive pos          AR012 only: a preposition or a digit  -> silent
         is_tafdil_genitive    flag unless the genitive is CLEARLY singular
 
     Measured before it was written (scripts/v6/probe_wahid_decision.py,
@@ -785,6 +788,12 @@ def find_wahid_matches(rules, whitelist, tokens, disambiguated, token_spans=None
 
         genitive_index = ahad_genitive_index(tokens, head_index, disambiguated)
         if genitive_index is None:
+            continue
+        #: Ghaida's core-draw verdicts, 2026-12-16: «أكثر من 100 مليون»,
+        #: «أخطر في», «أغنى 100 شخص» are false flags. A preposition or digit
+        #: has no number of its own, so the deny-list polarity below would
+        #: flag it. 4 of 331 flags in 300K, none of them real.
+        if disambiguated[genitive_index]["pos"] in NON_WAHID_GENITIVE_POS:
             continue
         if not is_tafdil_genitive(disambiguated[genitive_index], passing_num):
             continue

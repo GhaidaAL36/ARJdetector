@@ -4,6 +4,7 @@ from app.engine.tags import (
     CARDINALS,
     HARAKAT,
     ORDINAL_HEADS,
+    NOUN_PROP,
     DESCRIPTOR_POS,
     NON_DESCRIBED_POS,
     NO_PROCLITIC,
@@ -272,6 +273,8 @@ def is_wahid_trigger(tokens, index, disambiguated, trigger_lexes, prep_lex):
 
 def is_non_afal_head(word, pos_pattern_info):
     if word.startswith("ال"):
+        return True
+    if pos_pattern_info["pos"] == NOUN_PROP:
         return True
     lex = pos_pattern_info["lex"]
     if lex in CARDINALS or lex in ORDINAL_HEADS:
