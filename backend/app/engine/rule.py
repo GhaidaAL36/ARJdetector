@@ -329,11 +329,11 @@ def get_ahad_suggestion():
 
 
 def get_wahid_explanation():
-    return "حشو في «واحد» قبل «من» وأفعل التفضيل"
+    return "حشو في «واحد / واحدة» قبل «من» وأفعل التفضيل"
 
 
 def get_wahid_suggestion():
-    return "يمكن حذف «واحد» والاكتفاء بـ«من + أفعل»"
+    return "يمكن حذف «واحد / واحدة» والاكتفاء بـ«من + أفعل»"
 
 
 def get_qabl_explanation():

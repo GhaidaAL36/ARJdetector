@@ -247,8 +247,8 @@ def test_the_draft_message_strings():
     trigger because nothing held the string."""
     from app.engine.rule import get_wahid_explanation, get_wahid_suggestion
 
-    assert get_wahid_explanation() == "حشو في «واحد» قبل «من» وأفعل التفضيل"
-    assert get_wahid_suggestion() == "يمكن حذف «واحد» والاكتفاء بـ«من + أفعل»"
+    assert get_wahid_explanation() == "حشو في «واحد / واحدة» قبل «من» وأفعل التفضيل"
+    assert get_wahid_suggestion() == "يمكن حذف «واحد / واحدة» والاكتفاء بـ«من + أفعل»"
 
 
 # --- Ghaida's ruling, 2026-12-13: heads that are not أفعل PASS ---------------
