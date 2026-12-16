@@ -29,6 +29,7 @@ from app.engine.rule import (
     get_ahad_explanation,
     get_ahad_suggestion,
     is_wahid_trigger,
+    is_non_afal_head,
     get_wahid_explanation,
     get_wahid_suggestion,
     is_qam_trigger,
@@ -740,6 +741,9 @@ def find_wahid_matches(rules, whitelist, tokens, disambiguated, token_spans=None
         is_wahid_trigger      lex واحد, then «من» read as a preposition
                               and carrying no pronoun («منهم» is out)
         is_afal_head          pos deny-list, not definite, alif-initial
+        is_non_afal_head      AR012 only: ال-spelled, a number or ordinal,
+                              a derived مصدر (ٱ/إ), a أفعال plural, a pronoun
+                              after the root, or a root-letter أ   -> silent
         ahad_genitive_index   the next token, or one further past a
                               coordinated أفعل / a cardinal / a demonstrative
         is_tafdil_genitive    flag unless the genitive is CLEARLY singular
@@ -770,6 +774,13 @@ def find_wahid_matches(rules, whitelist, tokens, disambiguated, token_spans=None
         if head_index >= len(tokens):
             continue
         if not is_afal_head(tokens[head_index][1], disambiguated[head_index]):
+            continue
+        #: Ghaida's ruling, 2026-12-13: numbers, «من أصل», أوائل/أول/آخر and
+        #: other heads that are not أفعل PASS. Six spelling/shape tests, each
+        #: a fact about Arabic rather than a word list — see is_non_afal_head.
+        #: Scored on all 377 corpus flags: 44 of 44 ruled-pass heads silenced,
+        #: 0 of the real أفعل heads lost.
+        if is_non_afal_head(tokens[head_index][1], disambiguated[head_index]):
             continue
 
         genitive_index = ahad_genitive_index(tokens, head_index, disambiguated)

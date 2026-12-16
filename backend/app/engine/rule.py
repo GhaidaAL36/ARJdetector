@@ -1,6 +1,9 @@
 from app.engine.tags import (
     ALIF_FORMS,
     AL_DET,
+    CARDINALS,
+    HARAKAT,
+    ORDINAL_HEADS,
     DESCRIPTOR_POS,
     NON_DESCRIBED_POS,
     NO_PROCLITIC,
@@ -265,6 +268,28 @@ def is_wahid_trigger(tokens, index, disambiguated, trigger_lexes, prep_lex):
     if info["pos"] != PREP or info["lex"] != prep_lex:
         return False
     return tokens[following][1].endswith(prep_lex)
+
+
+def is_non_afal_head(word, pos_pattern_info):
+    if word.startswith("ال"):
+        return True
+    lex = pos_pattern_info["lex"]
+    if lex in CARDINALS or lex in ORDINAL_HEADS:
+        return True
+    pattern = "".join(
+        ch for ch in pos_pattern_info.get("raw_pattern", "") if ch not in HARAKAT
+    )
+    if pattern.startswith(("ٱ", "إ")):
+        return True
+    if pattern.startswith("أ12ا"):
+        return True
+    if any("3" + suffix in pattern for suffix in PRONOUN_SUFFIXES):
+        return True
+    return (
+        pattern.startswith("أ")
+        and pattern[1:2] != "1"
+        and pos_pattern_info["pos"] != VERB
+    )
 
 
 def is_tafdil_genitive(pos_pattern_info, passing_num):

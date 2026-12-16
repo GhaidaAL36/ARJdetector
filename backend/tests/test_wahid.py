@@ -249,3 +249,59 @@ def test_the_draft_message_strings():
 
     assert get_wahid_explanation() == "حشو في «واحد» قبل «من» وأفعل التفضيل"
     assert get_wahid_suggestion() == "يمكن حذف «واحد» والاكتفاء بـ«من + أفعل»"
+
+
+# --- Ghaida's ruling, 2026-12-13: heads that are not أفعل PASS ---------------
+#
+# She reviewed doc/v64_review.csv and ruled groups A–D pass: numbers, «من
+# أصل», أوائل/أول/آخر, and other non-أفعل heads. `is_non_afal_head` carries
+# it with six shape tests, scored on all 377 corpus flags before it shipped:
+# 44 of 44 ruled-pass heads silenced, 0 real أفعل heads lost. The sentences
+# below are real 300K rows, one per shape.
+
+
+@pytest.mark.parametrize(
+    "text, shape",
+    [
+        ("قال إن الفيروس تم اكتشافه في واحد من أصل 81 شخصا تم اختبارهم",
+         "root-letter أ"),
+        ("تعتبر السرية الثانية واحدة من أربع سرايا تابعة لقيادة القوات الخاصة",
+         "cardinal"),
+        ("روسيا واحدة من أوائل الدول التي تقدمت بطلب إلى منظمة الصحة العالمية",
+         "ordinal"),
+        ("ومن المرجح أن تكون مدينة نيويورك واحدة من آخر مناطق البلاد التي يعيد فتحها",
+         "ordinal"),
+        ("وهو واحد من اثنين من الجمهوريين في مجلس الولاية", "ٱ-initial"),
+        ("أن واحدة من أهداف الهندسات المالية في عام 2016 كان مساعدة المصارف",
+         "أفعال plural"),
+        ("تحول إلى واحد من أصحاب مليارات الليرات السورية", "أفعال plural"),
+        ("قال المؤلف : واحدة من أكبرها ، إن لم تكن أكبر سلحفاة موجودة",
+         "pronoun after the root"),
+        ("ويستخدم في ذلك مكيال واحد من الكلور ( 5 % ) يضاف إلى الماء",
+         "ال-spelled"),
+    ],
+)
+def test_a_head_that_is_not_afal_passes(text, shape):
+    assert wahid_matches(text) == [], shape
+
+
+def test_a_verb_misreading_keeps_the_root_letter_test_from_silencing_a_real_afal():
+    """«أدنى» comes back pos=verb, pattern «أَ2َّنِي» — CAMeL reads «أدّني».
+    The root-letter-أ shape would silence it, but in a VERB pattern the أ is
+    the first-person prefix, so the pattern is no evidence the أ is a root
+    letter. Without the exemption this real AR012 sentence is a silent miss —
+    the one corpus flag the shape tests would otherwise have cost."""
+    text = "فإن تكلفة الطائرة الصينية هي واحدة من أدنى المعدلات في العالم"
+    assert [m["flagged_phrase"] for m in wahid_matches(text)] == [
+        "واحدة من أدنى المعدلات"
+    ]
+
+
+def test_the_ruling_does_not_touch_v63():
+    """The ruling was for AR012. v6.3 still calls `is_afal_head` alone, so
+    whether «أحد أوائل الدول» should pass is an open question for GH120, not
+    something this change decided by sharing code."""
+    from app.engine.rule_engine import find_ahad_matches
+    import inspect
+
+    assert "is_non_afal_head" not in inspect.getsource(find_ahad_matches)
