@@ -47,5 +47,14 @@
     ],
     "partitive_prep_lex": "من",
     "passing_genitive_num": "s"
+  },
+  "hunak": {
+    "rule_id": "هناك",
+    "trigger_lex": [
+      "هناك",
+      "هنالك"
+    ],
+    "place_pair_surface": "هنا",
+    "relative_lex": "من"
   }
 }

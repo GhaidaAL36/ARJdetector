@@ -2,14 +2,20 @@ import re
 
 from app.rules.rule_loader import reader
 from app.text.preprocessor import align_tokens, preprocess
-from app.engine.analysis import get_pos_and_pattern_in_context
+from app.engine.analysis import (
+    get_pos_and_pattern_in_context,
+    has_noun_reading,
+    has_verb_reading,
+)
 from app.engine.tags import (
     ALIF_FORMS,
     BI_PREP,
     CARDINALS,
+    EXISTENCE_FRAME_VERBS,
     NON_WAHID_GENITIVE_POS,
     NOUN,
     PRON_DEM,
+    QUOTE_MARKS,
     SENTENCE_END,
     VERB,
     WAW_PROCLITICS,
@@ -33,6 +39,16 @@ from app.engine.rule import (
     is_non_afal_head,
     get_wahid_explanation,
     get_wahid_suggestion,
+    is_hunak_place,
+    is_hunak_framed,
+    is_hunak_subject,
+    seeks_subject,
+    is_negated_event,
+    is_relative_min,
+    is_resumed_min,
+    may_hide_a_verb,
+    get_hunak_explanation,
+    get_hunak_suggestion,
     is_qam_trigger,
     is_duty_noun,
     is_licensed_pair,
@@ -820,6 +836,115 @@ def find_wahid_matches(rules, whitelist, tokens, disambiguated, token_spans=None
     return matches
 
 
+#: GH112's trigger on the surface: every form of هناك and هنالك carries «هنا».
+#: Wider than the lemma test it gates — «هنا» alone reaches it and stops there.
+HUNAK_SURFACE = "هنا"
+
+
+def has_hunak_candidate(rules, tokens):
+    spec = rules.get("hunak") or {}
+    if not spec.get("trigger_lex"):
+        return False
+    return any(HUNAK_SURFACE in word for _, word in tokens)
+
+
+def find_hunak_matches(rules, whitelist, tokens, disambiguated, token_spans=None):
+    """GH112 — «هناك» meaning "there is", the ninth rule (v6.5).
+
+    «هناك مشكلة في النظام» is flagged, «يعيش أخي هناك» is not. CAMeL gives
+    both the same analysis, so the words on each side decide:
+
+        is_hunak_place     after a preposition, or «هنا وهناك»      -> silent
+        seeks_subject      after أن / ليس / يوجد: any word after     -> FLAG
+        is_hunak_framed    a clause start, أن, هل, a conjunction, كان
+                           and its sisters, or «وهناك / فهناك» itself
+        the next word      none or punctuation                      -> silent
+                           a quote mark is stepped over in a frame; after a
+                           noun it closes the quote                  -> silent
+        is_relative_min    «هناك من يقول» (Ghaida, 2026-12-18)       -> FLAG
+        a verb             flags only if it can also be a noun
+        is_hunak_subject   a preposition flags only in a frame
+                           (Ghaida, 2026-12-20)
+
+    Nawwaf has not ruled on whether every "there is" use is حشو.
+    """
+    spec = rules.get("hunak") or {}
+    if not spec.get("trigger_lex"):
+        return []
+
+    rule_id = spec.get("rule_id", "هناك")
+    overrides = whitelist.get("hunak") or {}
+    mistagged = overrides.get("mistagged_frame_surfaces", [])
+    subject_surfaces = overrides.get("mistagged_subject_surfaces", [])
+    matches = []
+
+    for index, word in tokens:
+        if disambiguated[index]["lex"] not in spec["trigger_lex"]:
+            continue
+        if is_hunak_place(tokens, index, disambiguated, spec["place_pair_surface"]):
+            continue
+
+        seeks = seeks_subject(tokens, index, disambiguated, mistagged)
+        framed = seeks or is_hunak_framed(tokens, index, disambiguated)
+        target = index + 1
+        while target < len(tokens) and (
+            (framed and tokens[target][1] in QUOTE_MARKS)
+            or (
+                seeks
+                and not any(ch.isalnum() for ch in tokens[target][1])
+                and tokens[target][1] not in SENTENCE_END
+            )
+        ):
+            target += 1
+        if target >= len(tokens):
+            continue
+
+        info = disambiguated[target]
+        if not any(ch.isalnum() for ch in tokens[target][1]):
+            continue
+        settled = seeks or tokens[target][1] in subject_surfaces
+        #: «هناك لم تبدأ الدروس» is a place. «هناك لا يزال نقاش» is not, so زال
+        #: is excepted inside the test.
+        if not settled and is_negated_event(disambiguated, index, target):
+            continue
+        #: «هناك من شذ عن ذلك»: CAMeL tags the verb after من as a noun, so a
+        #: noun there counts when it can be a verb and a preposition follows.
+        relative = is_relative_min(disambiguated, target, spec["relative_lex"]) or (
+            may_hide_a_verb(disambiguated, target, spec["relative_lex"])
+            and has_verb_reading(tokens[target + 1][1])
+        )
+        #: «اليوم هناك من الزملاء من يواصل»: a second من, or التي / الذين, picks
+        #: the subject up after the noun. Only with a noun before «هناك» — after
+        #: a verb the من is the verb's own («يعانون هناك من المشاكل التي…»).
+        relative = relative or is_resumed_min(
+            disambiguated, index, target, spec["relative_lex"]
+        )
+        if not settled and not relative:
+            if info["pos"] == VERB and (
+                info["lex"] in EXISTENCE_FRAME_VERBS
+                or not has_noun_reading(tokens[target][1])
+            ):
+                continue
+            if not is_hunak_subject(info, framed):
+                continue
+
+        matches.append(
+            (
+                index,
+                build_match(
+                    word,
+                    tokens[target][1],
+                    rule_id,
+                    get_hunak_explanation(),
+                    get_hunak_suggestion(),
+                    spans_for(token_spans, (index, target)),
+                ),
+            )
+        )
+
+    return matches
+
+
 def analyze(path, whitelist_path, text):
     rules = reader(path)
     whitelist = reader(whitelist_path)
@@ -838,6 +963,7 @@ def analyze(path, whitelist_path, text):
         and not has_akthar_tamyiz_candidate(rules, tokens)
         and not has_ahad_candidate(rules, tokens)
         and not has_wahid_candidate(rules, tokens)
+        and not has_hunak_candidate(rules, tokens)
     ):
         return build_response([])
 
@@ -854,6 +980,7 @@ def analyze(path, whitelist_path, text):
     )
     found.extend(find_ahad_matches(rules, whitelist, tokens, disambiguated, token_spans))
     found.extend(find_wahid_matches(rules, whitelist, tokens, disambiguated, token_spans))
+    found.extend(find_hunak_matches(rules, whitelist, tokens, disambiguated, token_spans))
     found.sort(key=lambda pair: pair[0])
 
     return build_response([match for _, match in found])

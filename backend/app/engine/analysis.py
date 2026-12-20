@@ -92,3 +92,25 @@ def get_pos_and_pattern_in_context(tokens):
 
 def analyze_word(word):
     return _get_analyzer().analyze(word)
+
+
+def _has_bare_reading(word, tags):
+    """Does the analyser allow `word`, with no clitics, as one of `tags`? Says
+    what is possible, never what the sentence means."""
+    return any(
+        analysis["pos"] in tags
+        and analysis.get("prc2", "0") == "0"
+        and analysis.get("enc0", "0") == "0"
+        for analysis in analyze_word(word)
+    )
+
+
+def has_noun_reading(word):
+    """For a word the sentence-level model tagged `verb`: «تناقض» can be a
+    noun, «تسير» cannot."""
+    return _has_bare_reading(word, ("noun", "adj"))
+
+
+def has_verb_reading(word):
+    """The mirror case: «شذ» is tagged `noun` in «هناك من شذ عن ذلك»."""
+    return _has_bare_reading(word, ("verb",))

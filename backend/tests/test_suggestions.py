@@ -87,6 +87,12 @@ RULE_OUTPUT = {
         rule_module.get_wahid_explanation,
         ["يعد هذا الكتاب واحدا من أهم الكتب", "وهي واحدة من أكبر الشركات في البلاد"],
     ),
+    #: GH112 (v6.5), in the same change as its finder.
+    RULES["hunak"]["rule_id"]: (
+        rule_module.get_hunak_suggestion,
+        rule_module.get_hunak_explanation,
+        ["هناك مشكلة في النظام", "وهناك من يقول إن القرار خاطئ"],
+    ),
 }
 
 

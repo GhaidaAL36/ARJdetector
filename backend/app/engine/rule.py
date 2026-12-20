@@ -1,11 +1,22 @@
 from app.engine.tags import (
+    ALIF_FOLD,
+    ADJ,
+    PRON_REL,
     ALIF_FORMS,
     AL_DET,
     CARDINALS,
+    CONJ,
+    CONJ_SUB,
     HARAKAT,
     ORDINAL_HEADS,
     NOUN_PROP,
     DESCRIPTOR_POS,
+    EXISTENCE_FRAME_VERBS,
+    LOCATING_ADVERBS,
+    SUBJECT_SEEKERS,
+    NOMINAL_POS,
+    NON_SUBJECT_POS,
+    RELATIVE_MIN_NEXT_POS,
     NON_DESCRIBED_POS,
     NO_PROCLITIC,
     NOUN,
@@ -305,6 +316,109 @@ def is_afal_head(word, pos_pattern_info):
     if pos_pattern_info.get("prc0") == AL_DET:
         return False
     return word.startswith(ALIF_FORMS)
+
+
+def is_hunak_place(tokens, index, disambiguated, pair_surface):
+    if index == 0:
+        return False
+    if tokens[index - 1][1] == pair_surface:
+        return True
+    if index > 1 and tokens[index - 2][1] == pair_surface:
+        if disambiguated[index - 1]["pos"] == CONJ:
+            return True
+    previous = disambiguated[index - 1]
+    if previous["pos"] != PREP:
+        return False
+    #: a preposition carrying its own pronoun («منها هناك 7 حالات») governs
+    #: that pronoun and not «هناك», so only a bare one makes a place.
+    bare = previous["lex"].translate(ALIF_FOLD)
+    return tokens[index - 1][1].translate(ALIF_FOLD).endswith(bare)
+
+
+def seeks_subject(tokens, index, disambiguated, mistagged_frame_surfaces=None):
+    if index == 0:
+        return False
+    if tokens[index - 1][1] in (mistagged_frame_surfaces or ()):
+        return True
+    return disambiguated[index - 1]["lex"] in SUBJECT_SEEKERS
+
+
+def is_hunak_framed(tokens, index, disambiguated):
+    if index == 0 or disambiguated[index].get("prc2") not in NO_PROCLITIC:
+        return True
+    previous = disambiguated[index - 1]
+    if previous["pos"] == VERB:
+        return previous["lex"] in EXISTENCE_FRAME_VERBS
+    return previous["pos"] not in NOMINAL_POS
+
+
+def is_relative_min(disambiguated, index, min_lex):
+    info = disambiguated[index]
+    if info["lex"] != min_lex or info.get("prc2") not in NO_PROCLITIC:
+        return False
+    if index + 1 >= len(disambiguated):
+        return False
+    return disambiguated[index + 1]["pos"] in RELATIVE_MIN_NEXT_POS
+
+
+def may_hide_a_verb(disambiguated, index, min_lex):
+    if disambiguated[index]["lex"] != min_lex or index + 2 >= len(disambiguated):
+        return False
+    if disambiguated[index].get("prc2") not in NO_PROCLITIC:
+        return False
+    word, after = disambiguated[index + 1], disambiguated[index + 2]
+    return (
+        word["pos"] == NOUN
+        and word["lex"] not in LOCATING_ADVERBS
+        and after["pos"] == PREP
+    )
+
+
+def is_resumed_min(disambiguated, hunak_index, index, min_lex):
+    if not hunak_index or disambiguated[hunak_index - 1]["pos"] == VERB:
+        return False
+    if disambiguated[index]["lex"] != min_lex or index + 2 >= len(disambiguated):
+        return False
+    if disambiguated[index].get("prc2") not in NO_PROCLITIC:
+        return False
+    if disambiguated[index + 1]["pos"] != NOUN:
+        return False
+    after = index + 2
+    if disambiguated[after]["pos"] in (NOUN, ADJ) and after + 1 < len(disambiguated):
+        after += 1
+    return disambiguated[after]["pos"] == PRON_REL or is_relative_min(
+        disambiguated, after, min_lex
+    )
+
+
+def is_negated_event(disambiguated, hunak_index, index):
+    if hunak_index and disambiguated[hunak_index - 1]["pos"] == VERB:
+        return False
+    if disambiguated[index]["pos"] != PART_NEG or index + 1 >= len(disambiguated):
+        return False
+    verb = disambiguated[index + 1]
+    return verb["pos"] == VERB and verb["lex"] != "زال"
+
+
+def is_hunak_subject(pos_pattern_info, framed):
+    pos = pos_pattern_info["pos"]
+    if framed:
+        return pos not in (CONJ, CONJ_SUB)
+    return (
+        pos not in NON_SUBJECT_POS
+        and pos != PREP
+        and pos_pattern_info["lex"] not in LOCATING_ADVERBS
+        and pos_pattern_info.get("prc1") in NO_PROCLITIC
+        and pos_pattern_info.get("prc2") not in WAW_PROCLITICS
+    )
+
+
+def get_hunak_explanation():
+    return "«هناك» للدلالة على الوجود لا على المكان"
+
+
+def get_hunak_suggestion():
+    return "يمكن حذف «هناك» وتقديم الخبر، أو استعمال «ثمّة»"
 
 
 def get_akthar_explanation():

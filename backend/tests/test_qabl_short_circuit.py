@@ -53,6 +53,7 @@ WHITELIST = reader(whitelist_path)
 #: the raw tokens.
 SURFACE_RULE_KEYS = (
     "trigger_word", "qabl", "akthar", "akthar_tamyiz", "ahad", "wahid",
+    "hunak",
 )
 
 QABL_SPEC = RULES["qabl"]
@@ -97,6 +98,8 @@ def run_with(rules, words):
         "app.engine.rule_engine.find_ahad_matches", return_value=[]
     ), patch(
         "app.engine.rule_engine.find_wahid_matches", return_value=[]
+    ), patch(
+        "app.engine.rule_engine.find_hunak_matches", return_value=[]
     ):
         analyze(rules_path, whitelist_path, " ".join(words))
     return disambiguator

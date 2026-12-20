@@ -176,3 +176,45 @@ NON_WAHID_GENITIVE_POS = frozenset({PREP, DIGIT})
 #: The short vowels, shadda, sukun and dagger alif — stripped from a raw
 #: CAMeL pattern so its letters and radical digits can be compared.
 HARAKAT = frozenset("\u064b\u064c\u064d\u064e\u064f\u0650\u0651\u0652\u0670")
+
+#: Verbs that put no event before «هناك»: كان وأخواتها plus «وجد». After one
+#: of them «هناك» means "there is" even when a preposition follows («كان هناك
+#: في إسرائيل 853 ألف عاطل»). بقي and ظل are deliberately OUT: «وبقي هناك حتى
+#: عام 1949» is a place (5 of 5 in 300K), and before a noun they flag anyway.
+EXISTENCE_FRAME_VERBS = frozenset(
+    {"كان", "ليس", "زال", "عاد", "أصبح", "صار", "بات", "دام", "وجد"}
+)
+
+#: Words that must have a subject of their own, so a «هناك» right after one can
+#: never be the place: «إن هناك …»، «ليس هناك …»، «لا يوجد هناك …». Whatever
+#: follows flags, a comma or a mistagged verb included.
+SUBJECT_SEEKERS = frozenset({"أن", "إن", "ليس", "وجد"})
+
+#: ظروف that only locate in time or place: «هجمات هناك بعد عام» keeps the place
+#: reading. A closed class, read only when a noun or ordinary verb is before.
+#: عند is out on purpose: «هناك عندنا من يطرح…» means "there is".
+LOCATING_ADVERBS = frozenset(
+    {"قبل", "بعد", "تحت", "فوق", "أثناء", "خلال", "ضمن", "منذ"}
+)
+
+#: What can stand before «هناك» as part of the previous phrase, so «هناك» may
+#: be its place («المصانع هناك استأنفت الإنتاج»). Anything else is a frame.
+NOMINAL_POS = frozenset({NOUN, ADJ, NOUN_PROP, NOUN_QUANT, "noun_num", DIGIT})
+
+#: Tags after «noun + هناك» that cannot be a subject it introduces; in a frame
+#: only the two conjunction tags are denied. A deny-list for the usual reason: an unfamiliar tag must flag, not pass. VERB is not here
+#: because CAMeL tags nouns as verbs in this slot («هناك تناقض»), so verbs get
+#: a test of their own.
+NON_SUBJECT_POS = frozenset(
+    {CONJ, CONJ_SUB, PART, PART_NEG, PART_VERB, PRON, ABBREV}
+)
+
+#: What follows «من» when it means "those who": «هناك من يقول / لا يعرف / هو».
+RELATIVE_MIN_NEXT_POS = frozenset({VERB, PART_NEG, PRON})
+
+#: Marks that open or close a quotation without ending the phrase.
+QUOTE_MARKS = frozenset('"“”«»‘’\'([')
+
+#: Folds the hamza seats for one comparison only: the corpus writes «الى» where
+#: the lemma is «إلى».
+ALIF_FOLD = str.maketrans("أإآ", "ااا")

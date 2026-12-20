@@ -120,5 +120,13 @@
     "mistagged_surfaces": [
       "وإحدى"
     ]
+  },
+  "hunak": {
+    "mistagged_frame_surfaces": [
+      "وليس"
+    ],
+    "mistagged_subject_surfaces": [
+      "بعض"
+    ]
   }
 }
