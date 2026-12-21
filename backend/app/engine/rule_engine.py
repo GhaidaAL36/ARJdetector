@@ -127,38 +127,6 @@ def qam_complement_index(
     return None
 
 
-#: Where the إضافة's genitive sits after an أفعل head — not always i+1. Two
-#: shapes put it one token further on, and both were silent misses while the
-#: scan read the adjacent token only (V63-6):
-#:
-#:     أحد أهم «وأبرز» قيم رياضة الجوجيتسو     a coordinated أفعل head
-#:     أحد أهم «أربع» جزرٍ في العالم            a cardinal numeral
-#:     وأحد أبرز «هذه» الفنادق في الولايات      a demonstrative
-#:
-#: Measured over 300K on 2026-12-06, scoring both scans on ONE pass so the
-#: comparison is not two runs apart: the scan moves 11 occurrences, **fixes 8
-#: misses, creates 0 new misses and 0 new false flags**. The broken-plural
-#: class is byte-identical either way, because neither shape occurs in it.
-#: It steps over at most ONE token, because that is what the corpus shows;
-#: widening it further is a separate measurement on its own pass.
-#:
-#: 🔴 `prc2` identifies the coordinated head, never `pos`. «وأبرز» comes back
-#: `verb` and «وأخطر» comes back `noun` in the same construction, so a pos
-#: test would catch one and miss the other. `WAW_PROCLITICS` already
-#: enumerates all three values CAMeL uses for one و — v2's own و-chain lesson
-#: arriving in a different rule.
-#:
-#: The DEMONSTRATIVE member shipped later, 2026-12-07, and it was found the
-#: hard way: by Nawwaf's regex catching «وأحد أبرز هذه الفنادق» on V63-14's
-#: natural draw, where our rule passed it. Scored on its own pass against the
-#: shipped scan as the baseline — **2 real misses fixed, 0 new misses**, and
-#: 1 correct pass turned into a flag (a broken-plural head whose word at i+3
-#: reads `na`), which is the tolerated direction. His-list misses 18 -> 16.
-#:
-#: 🔧 It also corrected the record rather than only the code: both rows it
-#: fixes had been filed as yardstick noise in the hand classification of
-#: V63-6's misses, which is why the gap was recorded as 2.7% instead of 3.3%.
-#: A cause can hide inside a misclassification — see CLAUDE.md's header.
 def ahad_genitive_index(tokens, head_index, disambiguated):
     at = head_index + 1
     if at >= len(tokens):
@@ -404,10 +372,6 @@ def find_qabl_matches(rules, whitelist, tokens, disambiguated, token_spans=None)
 
 LEMMA_RULE_KEYS = ("tam_trigger_lex", "qam")
 
-#: Deliberately WIDER than `is_akthar_trigger`: it keeps the ال/لل spellings
-#: and the و ف ب ل ك prefixes but does not anchor the end, so «الأكثرية» also
-#: reaches the lemma test instead of being dropped before the model runs. A
-#: cheap pre-check that is narrower than the thing it gates fails invisibly.
 AKTHAR_SURFACE = re.compile(r"^[وف]?(?:[بلك]?ال|لل)[اأ](?:كثر|قل)")
 
 
@@ -436,7 +400,6 @@ def find_akthar_matches(rules, whitelist, tokens, disambiguated, token_spans=Non
         if not is_akthar_trigger(disambiguated[index], trigger_lexes, proclitic):
             continue
 
-        # «على الأقل» is the fixed adverbial *at least*, not this construction
         if blocking_lex and is_akthar_blocked(disambiguated, index, blocking_lex):
             continue
 
@@ -477,13 +440,7 @@ def find_akthar_matches(rules, whitelist, tokens, disambiguated, token_spans=Non
     return matches
 
 
-#: GH003's bare trigger. v6.1's AKTHAR_SURFACE requires ا+ل, so it cannot serve
-#: this rule — one proclitic letter is all this shape allows, which is exactly
-#: what keeps the two rules' surface sets disjoint (0 of 12,299 overlap in 300K,
-#: V62-2). Deliberately WIDER than the lemma test it gates: no trailing anchor,
-#: so «أكثرية» and «أكثرها» reach `is_akthar_tamyiz` and are rejected there on
-#: the lemma rather than dropped here. A pre-check narrower than the thing it
-#: gates fails invisibly, because the guarded code never runs.
+
 AKTHAR_TAMYIZ_SURFACE = re.compile(r"^[وفبلك]?[اأ]كثر")
 
 
@@ -497,54 +454,16 @@ def has_akthar_tamyiz_candidate(rules, tokens):
 def find_akthar_tamyiz_matches(
     rules, whitelist, tokens, disambiguated, token_spans=None
 ):
-    """GH003 — «أكثر + تمييز», the sixth rule.
-
-    The same shape as `find_akthar_matches` with two steps absent, each because
-    a corpus pass said so rather than to save code:
-
-    * **no blocking check.** The token before the trigger is flat here
-      (`،` 3.1% · من 2.7% · إلى 2.6%), so there is no «على الأقل» equivalent to
-      exclude. GH002 needs one because a single preceding lemma decides 38.5%
-      of its trigger. V62-3.
-    * **no «من» exclusion.** «أكثر من» is 62.3% of this trigger, and the pos
-      gate already denies it because «من» is a `prep`. V62-4.
-
-    **Both override lists are shared with v6.1**, read from the `akthar` block.
-    Ghaida ruled them one at a time on 2026-12-02 and they went the same way in
-    the end, but for different reasons worth keeping apart:
-
-    * `forced_afal_lemmas` only ever ADDS a flag, so a wrong entry is a false
-      flag — the tolerated direction. Without it this rule missed «أكثر أهمية»,
-      one of Nawwaf's own two canonical bad examples: أهمية reads measure IV,
-      so only the forced list rescues it.
-    * `no_afal_lemmas` SILENCES, so a wrong entry is a missed عرنجية — the
-      forbidden direction, which is why it was withheld until she ruled on it
-      separately. Her GH003 draw verdict settled it: «أكثر عرضة» is فصيح, the
-      same word and the same answer as «الأكثر عرضة», so a verdict about a word
-      holds whichever trigger precedes it.
-
-    Shared rather than duplicated because both rules ask the **identical
-    question of the identical words**. Two copies would be two things to keep in
-    step, two caps, and one source of drift — `دراية` was added on 2026-11-28
-    and reaches this rule without anyone remembering to copy it.
-
-    One consequence to state rather than discover: the cap on `no_afal_lemmas`
-    now governs **both** rules, so filling it is a finding about the shared أفعل
-    premise rather than about one construction. That follows from the lists
-    answering one question, which is the same reason sharing them is right.
-    """
+    
     spec = rules.get("akthar_tamyiz") or {}
     trigger_lexes = spec.get("trigger_lex")
     proclitic = spec.get("trigger_proclitic")
-    #: `proclitic is None`, not `not proclitic` — this rule's value is the
-    #: STRING "0", and a falsy test would be a coin-flip away from disabling
-    #: the whole rule silently if it were ever written as 0 or "".
+
     if not trigger_lexes or proclitic is None:
         return []
 
     rule_id = spec.get("rule_id", trigger_lexes[0])
-    #: both lists shared with v6.1 — see the docstring. One list, one cap, one
-    #: edit, because both rules ask the identical question of the same words.
+
     shared = whitelist.get("akthar") or {}
     forced_lemmas = shared.get("forced_afal_lemmas", [])
     no_afal_lemmas = shared.get("no_afal_lemmas", [])
@@ -558,38 +477,6 @@ def find_akthar_tamyiz_matches(
         if target_index >= len(tokens):
             continue
 
-        #: «أكثر قادتها دهاء» — أكثر heads an إضافة, so the تمييز is one token
-        #: further on and the adjacent token is the مضاف إليه. The determiner
-        #: test inside `has_afal_form` exists for this shape and cannot see it:
-        #: a possessive pronoun makes a noun definite WITHOUT the article, so
-        #: `prc0` is still "0", and the accusative-ending test is satisfied
-        #: because the 3fs ـها ends in the same letter as the tanwin ـاً.
-        #:
-        #: Ghaida judged all three real cases حشو (2026-12-05) — «من أدهى
-        #: قادتها»، «أحر سنواتها»، «أمهر جنرالاتها» — so this RE-QUOTES rather
-        #: than silencing: going silent would turn three false flags into three
-        #: missed عرنجية, the one direction the tool may not fail in. The span
-        #: then covers all three tokens.
-        #: أكثر heads an إضافة, so the تمييز is one token further on and the
-        #: adjacent token is the مضاف إليه. Two spellings, and the rule reached
-        #: them on opposite days:
-        #:
-        #: * DEFINITE BY THE ARTICLE — «أكثر الأعضاء إسهاما». Silenced since
-        #:   2026-12-02, which stopped the wrong quote but left 37 flags in
-        #:   300K unraised. **Ghaida ruled 2026-12-05 that they flag**, so the
-        #:   target moves instead of the sentence going quiet.
-        #: * DEFINITE BY A PRONOUN — «أكثر قادتها دهاء». `prc0` is "0" here,
-        #:   because a possessive makes a noun definite without the article,
-        #:   and the accusative-ending test passes it too since the 3fs ـها
-        #:   ends in the same letter as the tanwin ـاً. Her verdicts on all
-        #:   three real cases are حشو, so this re-quotes rather than silencing:
-        #:   going quiet would turn three false flags into three missed
-        #:   عرنجية, the one direction the tool may not fail in.
-        #:
-        #: Both are inside `is_idafa_head`, one entry point, so a caller cannot
-        #: ask half the question. The decision layer then runs at the NEW
-        #: position and its determiner test still applies there — «أكثر
-        #: حركاتها المعادية» stays silent because المعادية is definite too.
         quoted = word
         if is_idafa_head(tokens[target_index][1], disambiguated[target_index]):
             quoted = word + " " + tokens[target_index][1]
@@ -644,14 +531,6 @@ def has_qabl_candidate(rules, tokens):
     )
 
 
-#: GH120's trigger on the surface. Deliberately WIDER than `is_ahad_trigger`:
-#: it keeps the و ف ب ل ك proclitics and does not anchor the end, so أحداث،
-#: أحدث، إحداث and أحدهم all reach the lemma test and are rejected THERE
-#: rather than dropped before the model runs. A cheap pre-check narrower than
-#: the thing it gates fails invisibly, because the guarded code never runs.
-#:
-#: It must also admit «وإحدى», whose lemma is واحد — the measured mistag the
-#: override recovers. The leading [وف] is what does that.
 AHAD_SURFACE = re.compile(r"^[وف]?[بلك]?[اأإ]حد")
 
 
@@ -663,26 +542,6 @@ def has_ahad_candidate(rules, tokens):
 
 
 def find_ahad_matches(rules, whitelist, tokens, disambiguated, token_spans=None):
-    """GH120 — «أحد / إحدى أهمّ», the seventh rule.
-
-    Not the أفعل mechanism its two siblings share: the أفعل is already in the
-    sentence and the question is whether أحد is redundant before it. So
-    nothing here calls `has_afal_form`, and the decision is a construction
-    test on the GENITIVE — التفضيل governs a plural, an ordinary partitive
-    إضافة governs a singular.
-
-        is_ahad_trigger       lemma + the «وإحدى» mistag
-        is_afal_head          pos deny-list, not definite, أفعل-shaped
-        ahad_genitive_index   i+1, or i+2 past a coordinated أفعل / a cardinal
-        is_tafdil_genitive    flag unless the genitive is CLEARLY singular
-
-    🔴 **It ships with a measured gap of 13 of 481 occurrences (2.7%)** — a
-    plural genitive CAMeL reads singular, carrying no plural marker Arabic
-    writes (فلاسفة، دور، معارض، كتاب). That is a silent miss, the one
-    direction this project's invariant forbids, and it is pinned as a passing
-    test in `tests/test_ahad.py` so the suite records it rather than only
-    this docstring.
-    """
     spec = rules.get("ahad") or {}
     if not spec.get("trigger_lex"):
         return []
@@ -709,11 +568,6 @@ def find_ahad_matches(rules, whitelist, tokens, disambiguated, token_spans=None)
         if not is_tafdil_genitive(disambiguated[genitive_index], passing_num):
             continue
 
-        #: the whole construction is quoted, trigger through genitive, because
-        #: the correction is «أحد أهم الكتب» -> «من أهمّ الكتب» and the
-        #: genitive is what shows it IS the construction. The tokens are
-        #: consecutive even when the scan stepped over one, so `spans_for`
-        #: merges them into a single highlight.
         quoted = " ".join(
             tokens[position][1] for position in range(index, genitive_index)
         )
@@ -734,10 +588,6 @@ def find_ahad_matches(rules, whitelist, tokens, disambiguated, token_spans=None)
     return matches
 
 
-#: AR012's trigger on the surface. Deliberately WIDER than `is_wahid_trigger`:
-#: any token carrying «حد» reaches the lemma test, because the lemma واحد is
-#: also what CAMeL gives «وإحدى» (v6.3's measured mistag), and a pre-check
-#: narrower than the thing it gates fails invisibly — lesson 5.
 WAHID_SURFACE = "حد"
 
 
@@ -794,28 +644,19 @@ def find_wahid_matches(rules, whitelist, tokens, disambiguated, token_spans=None
             continue
         if not is_afal_head(tokens[head_index][1], disambiguated[head_index]):
             continue
-        #: Ghaida's ruling, 2026-12-13: numbers, «من أصل», أوائل/أول/آخر and
-        #: other heads that are not أفعل PASS. Six spelling/shape tests, each
-        #: a fact about Arabic rather than a word list — see is_non_afal_head.
-        #: Scored on all 377 corpus flags: 44 of 44 ruled-pass heads silenced,
-        #: 0 of the real أفعل heads lost.
         if is_non_afal_head(tokens[head_index][1], disambiguated[head_index]):
             continue
 
         genitive_index = ahad_genitive_index(tokens, head_index, disambiguated)
         if genitive_index is None:
             continue
-        #: Ghaida's core-draw verdicts, 2026-12-16: «أكثر من 100 مليون»,
-        #: «أخطر في», «أغنى 100 شخص» are false flags. A preposition or digit
-        #: has no number of its own, so the deny-list polarity below would
-        #: flag it. 4 of 331 flags in 300K, none of them real.
+
         if disambiguated[genitive_index]["pos"] in NON_WAHID_GENITIVE_POS:
             continue
         if not is_tafdil_genitive(disambiguated[genitive_index], passing_num):
             continue
 
-        #: quoted trigger through genitive, as v6.3 does: the correction is a
-        #: deletion of «واحد», and the genitive is what shows it is التفضيل.
+
         quoted = " ".join(
             tokens[position][1] for position in range(index, genitive_index)
         )
@@ -836,8 +677,6 @@ def find_wahid_matches(rules, whitelist, tokens, disambiguated, token_spans=None
     return matches
 
 
-#: GH112's trigger on the surface: every form of هناك and هنالك carries «هنا».
-#: Wider than the lemma test it gates — «هنا» alone reaches it and stops there.
 HUNAK_SURFACE = "هنا"
 
 
@@ -849,25 +688,7 @@ def has_hunak_candidate(rules, tokens):
 
 
 def find_hunak_matches(rules, whitelist, tokens, disambiguated, token_spans=None):
-    """GH112 — «هناك» meaning "there is", the ninth rule (v6.5).
-
-    «هناك مشكلة في النظام» is flagged, «يعيش أخي هناك» is not. CAMeL gives
-    both the same analysis, so the words on each side decide:
-
-        is_hunak_place     after a preposition, or «هنا وهناك»      -> silent
-        seeks_subject      after أن / ليس / يوجد: any word after     -> FLAG
-        is_hunak_framed    a clause start, أن, هل, a conjunction, كان
-                           and its sisters, or «وهناك / فهناك» itself
-        the next word      none or punctuation                      -> silent
-                           a quote mark is stepped over in a frame; after a
-                           noun it closes the quote                  -> silent
-        is_relative_min    «هناك من يقول» (Ghaida, 2026-12-18)       -> FLAG
-        a verb             flags only if it can also be a noun
-        is_hunak_subject   a preposition flags only in a frame
-                           (Ghaida, 2026-12-20)
-
-    Nawwaf has not ruled on whether every "there is" use is حشو.
-    """
+    
     spec = rules.get("hunak") or {}
     if not spec.get("trigger_lex"):
         return []
@@ -903,19 +724,15 @@ def find_hunak_matches(rules, whitelist, tokens, disambiguated, token_spans=None
         if not any(ch.isalnum() for ch in tokens[target][1]):
             continue
         settled = seeks or tokens[target][1] in subject_surfaces
-        #: «هناك لم تبدأ الدروس» is a place. «هناك لا يزال نقاش» is not, so زال
-        #: is excepted inside the test.
+
         if not settled and is_negated_event(disambiguated, index, target):
             continue
-        #: «هناك من شذ عن ذلك»: CAMeL tags the verb after من as a noun, so a
-        #: noun there counts when it can be a verb and a preposition follows.
+
         relative = is_relative_min(disambiguated, target, spec["relative_lex"]) or (
             may_hide_a_verb(disambiguated, target, spec["relative_lex"])
             and has_verb_reading(tokens[target + 1][1])
         )
-        #: «اليوم هناك من الزملاء من يواصل»: a second من, or التي / الذين, picks
-        #: the subject up after the noun. Only with a noun before «هناك» — after
-        #: a verb the من is the verb's own («يعانون هناك من المشاكل التي…»).
+
         relative = relative or is_resumed_min(
             disambiguated, index, target, spec["relative_lex"]
         )

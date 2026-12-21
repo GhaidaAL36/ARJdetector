@@ -8,32 +8,12 @@ WEAK_LETTERS = ["و", "ي", "ء"]
 SHADDA = "ّ"
 HAMZA_FORMS = "ءأإآئؤ"
 
-#: How an indefinite accusative singular — a تمييز — ends in undiacritized
-#: text: the tanwīn fatḥ is written ا, and the other endings are ة, ء, ى.
-#: A fact about Arabic orthography, not a tunable list.
 TAMYIZ_ENDINGS = ("ا", "ة", "ء", "ى")
 
-#: How a 3rd-person masculine plural perfect ends: ذهبوا، قالوا، اجتمعوا. It
-#: collides with `TAMYIZ_ENDINGS` above, because that test reads the tanwīn
-#: fatḥ as a bare ا — so the two are indistinguishable by surface alone and
-#: the pos tag has to come into it. A تمييز is SINGULAR, so it can never end
-#: this way; a weak-final مصدر can (نموا، صحوا), which is why the test is
-#: gated on `pos` rather than used on its own. Measured 2026-12-06 over all
-#: 1,543 flags both أفعل rules raise on 300K plus the 103 إضافة re-quote rows:
-#: six targets end in وا, five read `verb` and every one of those five is a
-#: false flag (Ghaida on ذهبوا and on «الأكثر صحواً» — «الأصحّ» does not mean
-#: صحوا), while نموا reads `noun` and keeps its flag.
 PLURAL_VERB_ENDING = "وا"
 
-#: `prc1` values that mean "no proclitic". Anything else in that slot is a
-#: preposition, and a تمييز cannot carry one.
 NO_PROCLITIC_VALUES = ("0", "na", "")
 
-#: The measure-II marker on a hollow root — تَفْعِيل of a و/ي middle radical,
-#: as in تطوير `تَ1ْوِي3` and تقييم `تَ1ْيِي3`. CAMeL does not always put it at
-#: the start: تتويج comes back `1َتْوِي3اً`, because the root's own ت takes the
-#: radical-1 slot and the measure prefix is written literally. So the marker is
-#: searched for anywhere in the pattern, not only at position 0.
 MEASURE_II_HOLLOW = re.compile(r"تْ(وِي|يِي)")
 
 VIII_INFIX_BY_RADICAL = {

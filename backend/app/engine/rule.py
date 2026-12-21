@@ -329,8 +329,7 @@ def is_hunak_place(tokens, index, disambiguated, pair_surface):
     previous = disambiguated[index - 1]
     if previous["pos"] != PREP:
         return False
-    #: a preposition carrying its own pronoun («منها هناك 7 حالات») governs
-    #: that pronoun and not «هناك», so only a bare one makes a place.
+
     bare = previous["lex"].translate(ALIF_FOLD)
     return tokens[index - 1][1].translate(ALIF_FOLD).endswith(bare)
 
