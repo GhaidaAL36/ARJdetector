@@ -119,3 +119,17 @@ RELATIVE_MIN_NEXT_POS = frozenset({VERB, PART_NEG, PRON})
 QUOTE_MARKS = frozenset('"“”«»‘’\'([')
 
 ALIF_FOLD = str.maketrans("أإآ", "ااا")
+
+YUJAD_PRESENT_FORMS = frozenset(
+    prefix + person + "وجد" + ending
+    for prefix in ("", "و", "ف", "س", "وس", "فس", "ل", "ول", "فل")
+    for person in ("ي", "ت")
+    for ending in ("", "ان", "ون", "ن")
+)
+
+YUJAD_FUSED_FORMS = frozenset(
+    prefix + person + "وجد" + ending
+    for prefix in ("لا", "ولا", "فلا", "ما", "وما")
+    for person in ("ي", "ت")
+    for ending in ("", "ان", "ون", "ن")
+)

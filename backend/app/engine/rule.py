@@ -28,6 +28,7 @@ from app.engine.tags import (
     PREP,
     PRONOUN_SUFFIXES,
     SENTENCE_END,
+    YUJAD_FUSED_FORMS, YUJAD_PRESENT_FORMS,
     VERB,
     WAW_PROCLITICS,
 )
@@ -418,6 +419,20 @@ def get_hunak_explanation():
 
 def get_hunak_suggestion():
     return "يمكن حذف «هناك» وتقديم الخبر، أو استعمال «ثمّة»"
+
+
+def is_yujad_trigger(word, pos_pattern_info, trigger_lexes, mistagged_surfaces=()):
+    if word in mistagged_surfaces or word in YUJAD_FUSED_FORMS:
+        return True
+    return word in YUJAD_PRESENT_FORMS and pos_pattern_info["lex"] in trigger_lexes
+
+
+def get_yujad_explanation():
+    return "«يوجد / توجد» منقولة عن there is بدل تقديم الخبر"
+
+
+def get_yujad_suggestion():
+    return "يمكن حذف «يوجد» وتقديم الخبر، أو استعمال «ثمّة» أو «لا» النافية للجنس، أو فعل أدق مثل «يقع» و«يقيم»"
 
 
 def get_akthar_explanation():

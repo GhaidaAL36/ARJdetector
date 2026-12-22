@@ -16,7 +16,7 @@ def spans_for(token_spans, indices):
 def build_match(trigger_word, target, rule_id, explanation, suggestion, spans):
     return {
         "rule": rule_id,
-        "flagged_phrase": trigger_word + " " + target,
+        "flagged_phrase": " ".join(part for part in (trigger_word, target) if part),
         "explanation": explanation,
         "suggestion": suggestion,
         "spans": spans,

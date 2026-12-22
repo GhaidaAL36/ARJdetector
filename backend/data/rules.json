@@ -56,5 +56,11 @@
     ],
     "place_pair_surface": "هنا",
     "relative_lex": "من"
+  },
+  "yujad": {
+    "rule_id": "يوجد",
+    "trigger_lex": [
+      "وجد"
+    ]
   }
 }

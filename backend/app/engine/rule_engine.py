@@ -49,6 +49,9 @@ from app.engine.rule import (
     may_hide_a_verb,
     get_hunak_explanation,
     get_hunak_suggestion,
+    is_yujad_trigger,
+    get_yujad_explanation,
+    get_yujad_suggestion,
     is_qam_trigger,
     is_duty_noun,
     is_licensed_pair,
@@ -702,6 +705,8 @@ def find_hunak_matches(rules, whitelist, tokens, disambiguated, token_spans=None
     for index, word in tokens:
         if disambiguated[index]["lex"] not in spec["trigger_lex"]:
             continue
+        if next_to_yujad(rules, whitelist, tokens, index, disambiguated):
+            continue
         if is_hunak_place(tokens, index, disambiguated, spec["place_pair_surface"]):
             continue
 
@@ -762,6 +767,63 @@ def find_hunak_matches(rules, whitelist, tokens, disambiguated, token_spans=None
     return matches
 
 
+YUJAD_SURFACE = "وجد"
+
+
+def has_yujad_candidate(rules, tokens):
+    spec = rules.get("yujad") or {}
+    if not spec.get("trigger_lex"):
+        return False
+    return any(YUJAD_SURFACE in word for _, word in tokens)
+
+
+def next_to_yujad(rules, whitelist, tokens, index, disambiguated):
+    spec = rules.get("yujad") or {}
+    if not spec.get("trigger_lex"):
+        return False
+    mistagged = (whitelist.get("yujad") or {}).get("mistagged_surfaces", [])
+    return any(
+        0 <= other < len(tokens)
+        and is_yujad_trigger(tokens[other][1], disambiguated[other], spec["trigger_lex"], mistagged)
+        for other in (index - 1, index + 1)
+    )
+
+
+def find_yujad_matches(rules, whitelist, tokens, disambiguated, token_spans=None):
+    spec = rules.get("yujad") or {}
+    if not spec.get("trigger_lex"):
+        return []
+
+    rule_id = spec.get("rule_id", "يوجد")
+    mistagged = (whitelist.get("yujad") or {}).get("mistagged_surfaces", [])
+    hunak_lex = (rules.get("hunak") or {}).get("trigger_lex", [])
+    matches = []
+
+    for index, word in tokens:
+        if not is_yujad_trigger(word, disambiguated[index], spec["trigger_lex"], mistagged):
+            continue
+        quoted = (index,)
+        if index > 0 and disambiguated[index - 1]["lex"] in hunak_lex:
+            quoted = (index - 1, index)
+        elif index + 1 < len(tokens) and disambiguated[index + 1]["lex"] in hunak_lex:
+            quoted = (index, index + 1)
+        matches.append(
+            (
+                quoted[0],
+                build_match(
+                    tokens[quoted[0]][1],
+                    tokens[quoted[-1]][1] if len(quoted) == 2 else "",
+                    rule_id,
+                    get_yujad_explanation(),
+                    get_yujad_suggestion(),
+                    spans_for(token_spans, quoted),
+                ),
+            )
+        )
+
+    return matches
+
+
 def analyze(path, whitelist_path, text):
     rules = reader(path)
     whitelist = reader(whitelist_path)
@@ -781,6 +843,7 @@ def analyze(path, whitelist_path, text):
         and not has_ahad_candidate(rules, tokens)
         and not has_wahid_candidate(rules, tokens)
         and not has_hunak_candidate(rules, tokens)
+        and not has_yujad_candidate(rules, tokens)
     ):
         return build_response([])
 
@@ -798,6 +861,7 @@ def analyze(path, whitelist_path, text):
     found.extend(find_ahad_matches(rules, whitelist, tokens, disambiguated, token_spans))
     found.extend(find_wahid_matches(rules, whitelist, tokens, disambiguated, token_spans))
     found.extend(find_hunak_matches(rules, whitelist, tokens, disambiguated, token_spans))
+    found.extend(find_yujad_matches(rules, whitelist, tokens, disambiguated, token_spans))
     found.sort(key=lambda pair: pair[0])
 
     return build_response([match for _, match in found])
