@@ -19,6 +19,7 @@ def build_match(trigger_word, target, rule_id, explanation, suggestion, spans):
         "flagged_phrase": " ".join(part for part in (trigger_word, target) if part),
         "explanation": explanation,
         "suggestion": suggestion,
+        "rewrite": None,
         "spans": spans,
     }
 

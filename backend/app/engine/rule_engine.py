@@ -78,6 +78,7 @@ from app.engine.derivation import derive_base_verb, is_trusted_derivation
 from app.engine.morphology import has_afal_form
 from app.engine.dictionary import is_masdar, is_transitive_verb
 from app.engine.match import build_match, build_response, spans_for
+from app.engine.rewrite import rewrite_wahid
 
 MAX_SKIP_TOKENS = 3
 QAM_MAX_SKIP_TOKENS = 6
@@ -824,7 +825,7 @@ def find_yujad_matches(rules, whitelist, tokens, disambiguated, token_spans=None
     return matches
 
 
-def analyze(path, whitelist_path, text):
+def analyze(path, whitelist_path, text, rewrites_path=None):
     rules = reader(path)
     whitelist = reader(whitelist_path)
 
@@ -859,7 +860,14 @@ def analyze(path, whitelist_path, text):
         find_akthar_tamyiz_matches(rules, whitelist, tokens, disambiguated, token_spans)
     )
     found.extend(find_ahad_matches(rules, whitelist, tokens, disambiguated, token_spans))
-    found.extend(find_wahid_matches(rules, whitelist, tokens, disambiguated, token_spans))
+    wahid = find_wahid_matches(rules, whitelist, tokens, disambiguated, token_spans)
+    if wahid and rewrites_path:
+        rewrites = reader(rewrites_path)
+        for index, match in wahid:
+            match["rewrite"] = rewrite_wahid(
+                text, tokens, disambiguated, token_spans, index, rewrites
+            )
+    found.extend(wahid)
     found.extend(find_hunak_matches(rules, whitelist, tokens, disambiguated, token_spans))
     found.extend(find_yujad_matches(rules, whitelist, tokens, disambiguated, token_spans))
     found.sort(key=lambda pair: pair[0])

@@ -133,3 +133,23 @@ YUJAD_FUSED_FORMS = frozenset(
     for person in ("ي", "ت")
     for ending in ("", "ان", "ون", "ن")
 )
+
+# --- «واحد» as the predicate: the first full-sentence rewrite (v7.1) ---
+
+WAHID_BARE_FORMS = frozenset({"واحد", "واحدا", "واحدة"})
+
+COPULA_LEXES = frozenset(
+    {
+        "عد", "اعتبر", "كان", "أصبح", "بات", "ظل", "زال", "بقي",
+        "جعل", "وصف", "صنف", "لقب", "ليس",
+    }
+)
+
+#: CAMeL reads «تعد» as lex عاد, so these are matched by spelling
+COPULA_TAUDD_SURFACES = frozenset(
+    prefix + person + "عد" for prefix in ("", "و", "ف") for person in ("ي", "ت")
+)
+
+WAHID_BLOCKING_PREV = frozenset(
+    {"بعد", "قبل", "خلال", "بين", "عند", "لدى", "ضمن", "مع", "مجرد"}
+)

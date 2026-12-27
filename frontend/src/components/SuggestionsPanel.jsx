@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-function SuggestionCard({ index, phrase, suggestion, open, onToggle }) {
+function SuggestionCard({ index, phrase, suggestion, rewrite, open, onToggle }) {
   return (
     <article className="rounded-xl border border-line bg-sidebar p-4">
       <div className="flex items-start justify-between gap-3">
@@ -30,6 +30,14 @@ function SuggestionCard({ index, phrase, suggestion, open, onToggle }) {
       >
         {suggestion}
       </p>
+      {rewrite && (
+        <div
+          className={`mt-3 border-t border-line pt-3 lg:block ${open ? "block" : "hidden"}`}
+        >
+          <p className="text-xs font-medium text-muted">الجملة المقترحة</p>
+          <p className="mt-1 text-sm leading-7 text-ink">{rewrite}</p>
+        </div>
+      )}
     </article>
   );
 }
@@ -110,6 +118,7 @@ export default function SuggestionsPanel({
               index={position + 1}
               phrase={match.flagged_phrase}
               suggestion={match.suggestion}
+              rewrite={match.rewrite}
               open={openIndex === position}
               onToggle={() =>
                 setOpenIndex(openIndex === position ? -1 : position)
