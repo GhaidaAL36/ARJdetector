@@ -4,6 +4,14 @@
     "wahid_predicate": {
       "correct": 48,
       "judged": 50
+    },
+    "wahid_after_prep": {
+      "correct": 50,
+      "judged": 50
+    },
+    "wahid_joined_prep": {
+      "correct": 34,
+      "judged": 34
     }
   }
 }

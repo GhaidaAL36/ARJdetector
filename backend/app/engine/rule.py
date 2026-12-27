@@ -1,4 +1,6 @@
 from app.engine.tags import (
+    BARE_PREPOSITIONS,
+    JOINED_PREP_PREFIXES,
     ALIF_FOLD,
     ADJ,
     PRON_REL,
@@ -264,6 +266,29 @@ def is_described_target(pos_pattern_info):
     return pos_pattern_info["pos"] not in NON_DESCRIBED_POS
 
 
+def follows_bare_preposition(tokens, index, disambiguated):
+    return (
+        index > 0
+        and disambiguated[index - 1]["pos"] == PREP
+        and tokens[index - 1][1] in BARE_PREPOSITIONS
+    )
+
+
+def split_joined_preposition(word, bare_forms):
+    """«لواحدة» -> («ل», «واحدة»); (None, None) when nothing is joined."""
+    for prefix in JOINED_PREP_PREFIXES:
+        if word.startswith(prefix) and word[len(prefix):] in bare_forms:
+            return prefix, word[len(prefix):]
+    return None, None
+
+
+def is_after_preposition(tokens, index, disambiguated, bare_forms):
+    return (
+        follows_bare_preposition(tokens, index, disambiguated)
+        or split_joined_preposition(tokens[index][1], bare_forms)[0] is not None
+    )
+
+
 def is_ahad_trigger(tokens, index, disambiguated, trigger_lexes,
                     mistagged_surfaces=None):
     if disambiguated[index]["lex"] in trigger_lexes:
@@ -465,6 +490,10 @@ def get_wahid_explanation():
 
 def get_wahid_suggestion():
     return "يمكن حذف «واحد / واحدة» والاكتفاء بـ«من + أفعل»"
+
+
+def get_wahid_after_prep_suggestion():
+    return "يمكن استبدال «واحد من / واحدة من» بـ«أحد / إحدى»"
 
 
 def get_qabl_explanation():

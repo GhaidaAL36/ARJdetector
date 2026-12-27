@@ -8,6 +8,8 @@ from app.engine.analysis import (
     has_verb_reading,
 )
 from app.engine.tags import (
+    AHAD_BARE_FORMS,
+    WAHID_BARE_FORMS,
     ALIF_FORMS,
     BI_PREP,
     CARDINALS,
@@ -31,6 +33,7 @@ from app.engine.rule import (
     get_akthar_tamyiz_explanation,
     get_akthar_tamyiz_suggestion,
     is_afal_head,
+    is_after_preposition,
     is_ahad_trigger,
     is_tafdil_genitive,
     get_ahad_explanation,
@@ -39,6 +42,7 @@ from app.engine.rule import (
     is_non_afal_head,
     get_wahid_explanation,
     get_wahid_suggestion,
+    get_wahid_after_prep_suggestion,
     is_hunak_place,
     is_hunak_framed,
     is_hunak_subject,
@@ -559,6 +563,9 @@ def find_ahad_matches(rules, whitelist, tokens, disambiguated, token_spans=None)
         if not is_ahad_trigger(tokens, index, disambiguated, spec["trigger_lex"],
                                mistagged):
             continue
+        # «في إحدى أغلى المدن» is correct: «من» cannot follow a preposition
+        if is_after_preposition(tokens, index, disambiguated, AHAD_BARE_FORMS):
+            continue
 
         head_index = index + 1
         if head_index >= len(tokens):
@@ -672,7 +679,11 @@ def find_wahid_matches(rules, whitelist, tokens, disambiguated, token_spans=None
                     tokens[genitive_index][1],
                     rule_id,
                     get_wahid_explanation(),
-                    get_wahid_suggestion(),
+                    get_wahid_after_prep_suggestion()
+                    if is_after_preposition(
+                        tokens, index, disambiguated, WAHID_BARE_FORMS
+                    )
+                    else get_wahid_suggestion(),
                     spans_for(token_spans, range(index, genitive_index + 1)),
                 ),
             )
@@ -864,8 +875,9 @@ def analyze(path, whitelist_path, text, rewrites_path=None):
     if wahid and rewrites_path:
         rewrites = reader(rewrites_path)
         for index, match in wahid:
+            noun_index = index + len(match["flagged_phrase"].split()) - 1
             match["rewrite"] = rewrite_wahid(
-                text, tokens, disambiguated, token_spans, index, rewrites
+                text, tokens, disambiguated, token_spans, index, noun_index, rewrites
             )
     found.extend(wahid)
     found.extend(find_hunak_matches(rules, whitelist, tokens, disambiguated, token_spans))

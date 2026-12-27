@@ -134,6 +134,23 @@ YUJAD_FUSED_FORMS = frozenset(
     for ending in ("", "ان", "ون", "ن")
 )
 
+#: a preposition standing alone; «بها» and «له» are tagged prep too
+BARE_PREPOSITIONS = frozenset(
+    prefix + word
+    for prefix in ("", "و", "ف")
+    for word in (
+        "في", "فى", "من", "إلى", "الى", "الي", "إلي", "على", "علي",
+        "عن", "مع", "منذ", "حتى", "لدى", "خلال",
+    )
+)
+
+#: «لواحدة / بواحد» and «لإحدى / بأحد»: the preposition joined to the word
+JOINED_PREP_PREFIXES = tuple(
+    prefix + letter for prefix in ("", "و", "ف") for letter in ("ل", "ب")
+)
+
+AHAD_BARE_FORMS = frozenset({"أحد", "احد", "إحدى", "احدى", "أحدى", "إحدي", "احدي"})
+
 # --- «واحد» as the predicate: the first full-sentence rewrite (v7.1) ---
 
 WAHID_BARE_FORMS = frozenset({"واحد", "واحدا", "واحدة"})
