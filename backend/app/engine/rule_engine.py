@@ -9,7 +9,6 @@ from app.engine.analysis import (
 )
 from app.engine.tags import (
     AHAD_BARE_FORMS,
-    WAHID_BARE_FORMS,
     ALIF_FORMS,
     BI_PREP,
     CARDINALS,
@@ -33,7 +32,6 @@ from app.engine.rule import (
     get_akthar_tamyiz_explanation,
     get_akthar_tamyiz_suggestion,
     is_afal_head,
-    is_after_preposition,
     is_ahad_trigger,
     is_tafdil_genitive,
     get_ahad_explanation,
@@ -42,7 +40,7 @@ from app.engine.rule import (
     is_non_afal_head,
     get_wahid_explanation,
     get_wahid_suggestion,
-    get_wahid_after_prep_suggestion,
+    get_wahid_ahad_suggestion,
     is_hunak_place,
     is_hunak_framed,
     is_hunak_subject,
@@ -82,7 +80,7 @@ from app.engine.derivation import derive_base_verb, is_trusted_derivation
 from app.engine.morphology import has_afal_form
 from app.engine.dictionary import is_masdar, is_transitive_verb
 from app.engine.match import build_match, build_response, spans_for
-from app.engine.rewrite import rewrite_wahid
+from app.engine.rewrite import is_accurate, is_predicate, propose_wahid, token_window
 
 MAX_SKIP_TOKENS = 3
 QAM_MAX_SKIP_TOKENS = 6
@@ -549,7 +547,17 @@ def has_ahad_candidate(rules, tokens):
     return any(AHAD_SURFACE.match(word) for _, word in tokens)
 
 
-def find_ahad_matches(rules, whitelist, tokens, disambiguated, token_spans=None):
+def is_ahad_in_scope(text, tokens, disambiguated, token_spans, index):
+    """«من أهمّ» can replace «أحد أهمّ» only in «هي / يعد / كان أحد أهمّ»."""
+    if tokens[index][1] not in AHAD_BARE_FORMS:
+        return False
+    first = token_window(text, token_spans, index)[0] if text and token_spans else 0
+    return is_predicate([w for _, w in tokens], disambiguated, index, first)
+
+
+def find_ahad_matches(
+    rules, whitelist, tokens, disambiguated, token_spans=None, text=None
+):
     spec = rules.get("ahad") or {}
     if not spec.get("trigger_lex"):
         return []
@@ -563,8 +571,7 @@ def find_ahad_matches(rules, whitelist, tokens, disambiguated, token_spans=None)
         if not is_ahad_trigger(tokens, index, disambiguated, spec["trigger_lex"],
                                mistagged):
             continue
-        # «في إحدى أغلى المدن» is correct: «من» cannot follow a preposition
-        if is_after_preposition(tokens, index, disambiguated, AHAD_BARE_FORMS):
+        if not is_ahad_in_scope(text, tokens, disambiguated, token_spans, index):
             continue
 
         head_index = index + 1
@@ -679,11 +686,7 @@ def find_wahid_matches(rules, whitelist, tokens, disambiguated, token_spans=None
                     tokens[genitive_index][1],
                     rule_id,
                     get_wahid_explanation(),
-                    get_wahid_after_prep_suggestion()
-                    if is_after_preposition(
-                        tokens, index, disambiguated, WAHID_BARE_FORMS
-                    )
-                    else get_wahid_suggestion(),
+                    get_wahid_suggestion(),
                     spans_for(token_spans, range(index, genitive_index + 1)),
                 ),
             )
@@ -870,15 +873,22 @@ def analyze(path, whitelist_path, text, rewrites_path=None):
     found.extend(
         find_akthar_tamyiz_matches(rules, whitelist, tokens, disambiguated, token_spans)
     )
-    found.extend(find_ahad_matches(rules, whitelist, tokens, disambiguated, token_spans))
+    found.extend(
+        find_ahad_matches(rules, whitelist, tokens, disambiguated, token_spans, text)
+    )
     wahid = find_wahid_matches(rules, whitelist, tokens, disambiguated, token_spans)
-    if wahid and rewrites_path:
-        rewrites = reader(rewrites_path)
+    if wahid:
+        rewrites = reader(rewrites_path) if rewrites_path else {}
         for index, match in wahid:
             noun_index = index + len(match["flagged_phrase"].split()) - 1
-            match["rewrite"] = rewrite_wahid(
-                text, tokens, disambiguated, token_spans, index, noun_index, rewrites
+            pattern, sentence = propose_wahid(
+                text, tokens, disambiguated, token_spans, index, noun_index
             )
+            # «من» only fits a predicate: «خاضت من أطول المعارك» is broken
+            if pattern != "wahid_predicate":
+                match["suggestion"] = get_wahid_ahad_suggestion()
+            if is_accurate(rewrites, pattern):
+                match["rewrite"] = sentence
     found.extend(wahid)
     found.extend(find_hunak_matches(rules, whitelist, tokens, disambiguated, token_spans))
     found.extend(find_yujad_matches(rules, whitelist, tokens, disambiguated, token_spans))

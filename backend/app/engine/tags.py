@@ -144,9 +144,9 @@ BARE_PREPOSITIONS = frozenset(
     )
 )
 
-#: «لواحدة / بواحد» and «لإحدى / بأحد»: the preposition joined to the word
+#: «لواحدة / بواحد / كواحد»: the preposition joined to the word
 JOINED_PREP_PREFIXES = tuple(
-    prefix + letter for prefix in ("", "و", "ف") for letter in ("ل", "ب")
+    prefix + letter for prefix in ("", "و", "ف") for letter in ("ل", "ب", "ك")
 )
 
 AHAD_BARE_FORMS = frozenset({"أحد", "احد", "إحدى", "احدى", "أحدى", "إحدي", "احدي"})
@@ -157,7 +157,7 @@ WAHID_BARE_FORMS = frozenset({"واحد", "واحدا", "واحدة"})
 
 COPULA_LEXES = frozenset(
     {
-        "عد", "اعتبر", "كان", "أصبح", "بات", "ظل", "زال", "بقي",
+        "عد", "اعتبر", "كان", "أصبح", "صار", "بات", "ظل", "زال", "بقي",
         "جعل", "وصف", "صنف", "لقب", "ليس",
     }
 )

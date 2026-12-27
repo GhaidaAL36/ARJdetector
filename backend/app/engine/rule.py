@@ -282,13 +282,6 @@ def split_joined_preposition(word, bare_forms):
     return None, None
 
 
-def is_after_preposition(tokens, index, disambiguated, bare_forms):
-    return (
-        follows_bare_preposition(tokens, index, disambiguated)
-        or split_joined_preposition(tokens[index][1], bare_forms)[0] is not None
-    )
-
-
 def is_ahad_trigger(tokens, index, disambiguated, trigger_lexes,
                     mistagged_surfaces=None):
     if disambiguated[index]["lex"] in trigger_lexes:
@@ -321,7 +314,8 @@ def is_non_afal_head(word, pos_pattern_info):
     )
     if pattern.startswith(("ٱ", "إ")):
         return True
-    if pattern.startswith("أ12ا"):
+    # the أفعال plural: أهداف, and أموال whose middle root letter is weak
+    if pattern.startswith(("أ12ا", "أ1وا", "أ1يا")):
         return True
     if any("3" + suffix in pattern for suffix in PRONOUN_SUFFIXES):
         return True
@@ -492,7 +486,7 @@ def get_wahid_suggestion():
     return "يمكن حذف «واحد / واحدة» والاكتفاء بـ«من + أفعل»"
 
 
-def get_wahid_after_prep_suggestion():
+def get_wahid_ahad_suggestion():
     return "يمكن استبدال «واحد من / واحدة من» بـ«أحد / إحدى»"
 
 

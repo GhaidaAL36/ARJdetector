@@ -12,6 +12,14 @@
     "wahid_joined_prep": {
       "correct": 34,
       "judged": 34
+    },
+    "wahid_other": {
+      "correct": 48,
+      "judged": 50
+    },
+    "wahid_joined_ka": {
+      "correct": 27,
+      "judged": 27
     }
   }
 }

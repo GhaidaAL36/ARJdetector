@@ -36,25 +36,32 @@ def sentence_bounds(text, position):
     return start, len(text)
 
 
-def is_wahid_predicate(words, disambiguated, index, first, last):
-    """«هي / يعد / كان + واحد من أهمّ», looking only inside words[first:last]."""
-    if index == first or words[index] not in WAHID_BARE_FORMS:
+def leaves_a_pronoun(words, disambiguated, index, first, last):
+    """«هذا هو واحد من…» and «كان واحدا من…، هو…»: the «هو» must go too."""
+    after_this_is = (
+        index - 2 >= first
+        and disambiguated[index - 1]["pos"] == PRON
+        and disambiguated[index - 2]["pos"] == PRON_DEM
+    )
+    return after_this_is or any(
+        words[k] in ("،", ",") and words[k + 1] in ("هو", "هي")
+        for k in range(index, last - 1)
+    )
+
+
+def token_window(text, token_spans, index):
+    """First and last+1 token of the sentence that holds this token."""
+    start, end = sentence_bounds(text, token_spans[index][0])
+    inside = [k for k, (a, _) in enumerate(token_spans) if start <= a < end]
+    return inside[0], inside[-1] + 1
+
+
+def is_predicate(words, disambiguated, index, first):
+    """«هي / يعد / كان + واحد من أهمّ» or «+ أحد أهمّ», where «من أهمّ» fits."""
+    if index == first:
         return False
     previous = disambiguated[index - 1]["pos"]
     if words[index - 1] in WAHID_BLOCKING_PREV or previous == PREP:
-        return False
-
-    # the two shapes judged wrong: a «هو» is left behind and must go too
-    if (
-        previous == PRON
-        and index - 2 >= first
-        and disambiguated[index - 2]["pos"] == PRON_DEM
-    ):
-        return False
-    if any(
-        words[k] in ("،", ",") and words[k + 1] in ("هو", "هي")
-        for k in range(index, last - 1)
-    ):
         return False
 
     if previous in (PRON, PRON_DEM):
@@ -81,41 +88,34 @@ def propose_wahid(text, tokens, disambiguated, token_spans, index, noun_index):
     """(pattern, new sentence), or (None, None) when no pattern fits."""
     word_start, word_end = token_spans[index]
     start, end = sentence_bounds(text, word_start)
-    inside = [k for k, (a, _) in enumerate(token_spans) if start <= a < end]
+    first, last = token_window(text, token_spans, index)
     words = [word for _, word in tokens]
-    first = inside[0]
-    prefix, joined = split_joined_preposition(words[index], WAHID_BARE_FORMS)
+    word, noun = words[index], disambiguated[noun_index]
 
-    if is_wahid_predicate(words, disambiguated, index, first, inside[-1] + 1):
-        pattern, new_word = "wahid_predicate", ""
-    elif (
-        index > first
-        and words[index] in WAHID_BARE_FORMS
-        and follows_bare_preposition(tokens, index, disambiguated)
-    ):
-        new_word = ahad_for(words[index], disambiguated[noun_index])
-        if new_word is None:
-            return None, None
-        pattern, new_word = "wahid_after_prep", new_word + " "
-        word_end = token_spans[index + 1][1]
-    elif prefix:
-        new_word = ahad_for(joined, disambiguated[noun_index])
-        if new_word is None:
-            return None, None
-        pattern, new_word = "wahid_joined_prep", prefix + new_word + " "
-        word_end = token_spans[index + 1][1]
+    if word in WAHID_BARE_FORMS and is_predicate(words, disambiguated, index, first):
+        if leaves_a_pronoun(words, disambiguated, index, first, last):
+            return "wahid_predicate", None
+        sentence = text[start:word_start] + text[word_end:end].lstrip()
+        return "wahid_predicate", sentence.strip()
+
+    prefix, bare = split_joined_preposition(word, WAHID_BARE_FORMS)
+    if prefix:
+        pattern = "wahid_joined_ka" if prefix[-1] == "ك" else "wahid_joined_prep"
+    elif follows_bare_preposition(tokens, index, disambiguated):
+        pattern, prefix, bare = "wahid_after_prep", "", word
     else:
+        pattern = "wahid_other"
+        prefix = word[0] if word[1:] in WAHID_BARE_FORMS and word[0] in "وف" else ""
+        bare = word[len(prefix):]
+        if leaves_a_pronoun(words, disambiguated, index, first, last):
+            return None, None
+
+    new_word = ahad_for(bare, noun) if bare in WAHID_BARE_FORMS else None
+    if new_word is None:
         return None, None
 
-    sentence = text[start:word_start] + new_word + text[word_end:end].lstrip()
-    return pattern, sentence.strip()
-
-
-def rewrite_wahid(
-    text, tokens, disambiguated, token_spans, index, noun_index, rewrites
-):
-    """The new sentence if its pattern reached the limit, else None."""
-    pattern, sentence = propose_wahid(
-        text, tokens, disambiguated, token_spans, index, noun_index
+    after_min = token_spans[index + 1][1]
+    sentence = (
+        text[start:word_start] + prefix + new_word + " " + text[after_min:end].lstrip()
     )
-    return sentence if is_accurate(rewrites, pattern) else None
+    return pattern, sentence.strip()
