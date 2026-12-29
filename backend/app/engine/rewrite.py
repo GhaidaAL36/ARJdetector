@@ -1,9 +1,16 @@
 import re
 
-from app.engine.rule import follows_bare_preposition, split_joined_preposition
+from app.engine.rule import (
+    follows_bare_preposition,
+    split_joined_preposition,
+)
 from app.engine.tags import (
+    ADJ,
+    AHAD_BARE_FORMS,
     COPULA_LEXES,
     COPULA_TAUDD_SURFACES,
+    NOUN,
+    NOUN_PROP,
     PREP,
     PRON,
     PRON_DEM,
@@ -73,6 +80,35 @@ def is_predicate(words, disambiguated, index, first):
                 or words[k] in COPULA_TAUDD_SURFACES
             )
     return False
+
+
+def may_own_ahad(word, info):
+    """«على رأس أحد أكبر الصناديق»، «لديها أحد أعلى المعدلات»: «أحد» is not
+    the predicate here, so «من» would break the sentence."""
+    if word.startswith("لدي"):
+        return True
+    return info["pos"] == NOUN and info["prc0"] == "0" and not word.endswith("ا")
+
+
+def propose_ahad(text, tokens, disambiguated, token_spans, index, noun_index):
+    """«هذا أحد أهم الكتب» -> «هذا من أهم الكتب». (pattern, None) keeps the advice."""
+    start, end = sentence_bounds(text, token_spans[index][0])
+    first, last = token_window(text, token_spans, index)
+    words = [word for _, word in tokens]
+
+    if words[index] not in AHAD_BARE_FORMS or not is_predicate(
+        words, disambiguated, index, first
+    ):
+        return None, None
+    if (
+        disambiguated[noun_index]["pos"] not in (NOUN, ADJ, NOUN_PROP)
+        or may_own_ahad(words[index - 1], disambiguated[index - 1])
+        or leaves_a_pronoun(words, disambiguated, index, first, last)
+    ):
+        return "ahad_predicate", None
+
+    word_start, word_end = token_spans[index]
+    return "ahad_predicate", (text[start:word_start] + "من" + text[word_end:end]).strip()
 
 
 def ahad_for(word, noun):

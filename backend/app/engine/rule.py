@@ -326,6 +326,12 @@ def is_non_afal_head(word, pos_pattern_info):
     )
 
 
+def is_afila_plural(info):
+    """أقرباء، أعمدة: a plural noun, not the أفعل of a comparison."""
+    pattern = "".join(ch for ch in info.get("raw_pattern", "") if ch not in HARAKAT)
+    return pattern.startswith(("أ123ا", "أ123ة", "أ123ت"))
+
+
 def is_tafdil_genitive(pos_pattern_info, passing_num):
     return pos_pattern_info.get("num") != passing_num
 

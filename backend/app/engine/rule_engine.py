@@ -32,6 +32,7 @@ from app.engine.rule import (
     get_akthar_tamyiz_explanation,
     get_akthar_tamyiz_suggestion,
     is_afal_head,
+    is_afila_plural,
     is_ahad_trigger,
     is_tafdil_genitive,
     get_ahad_explanation,
@@ -80,7 +81,13 @@ from app.engine.derivation import derive_base_verb, is_trusted_derivation
 from app.engine.morphology import has_afal_form
 from app.engine.dictionary import is_masdar, is_transitive_verb
 from app.engine.match import build_match, build_response, spans_for
-from app.engine.rewrite import is_accurate, is_predicate, propose_wahid, token_window
+from app.engine.rewrite import (
+    is_accurate,
+    is_predicate,
+    propose_ahad,
+    propose_wahid,
+    token_window,
+)
 
 MAX_SKIP_TOKENS = 3
 QAM_MAX_SKIP_TOKENS = 6
@@ -579,6 +586,10 @@ def find_ahad_matches(
             continue
         if not is_afal_head(tokens[head_index][1], disambiguated[head_index]):
             continue
+        if is_non_afal_head(
+            tokens[head_index][1], disambiguated[head_index]
+        ) or is_afila_plural(disambiguated[head_index]):
+            continue
 
         genitive_index = ahad_genitive_index(tokens, head_index, disambiguated)
         if genitive_index is None:
@@ -873,12 +884,19 @@ def analyze(path, whitelist_path, text, rewrites_path=None):
     found.extend(
         find_akthar_tamyiz_matches(rules, whitelist, tokens, disambiguated, token_spans)
     )
-    found.extend(
-        find_ahad_matches(rules, whitelist, tokens, disambiguated, token_spans, text)
+    ahad = find_ahad_matches(
+        rules, whitelist, tokens, disambiguated, token_spans, text
     )
     wahid = find_wahid_matches(rules, whitelist, tokens, disambiguated, token_spans)
-    if wahid:
+    if ahad or wahid:
         rewrites = reader(rewrites_path) if rewrites_path else {}
+        for index, match in ahad:
+            noun_index = index + len(match["flagged_phrase"].split()) - 1
+            pattern, sentence = propose_ahad(
+                text, tokens, disambiguated, token_spans, index, noun_index
+            )
+            if is_accurate(rewrites, pattern):
+                match["rewrite"] = sentence
         for index, match in wahid:
             noun_index = index + len(match["flagged_phrase"].split()) - 1
             pattern, sentence = propose_wahid(
@@ -889,6 +907,7 @@ def analyze(path, whitelist_path, text, rewrites_path=None):
                 match["suggestion"] = get_wahid_ahad_suggestion()
             if is_accurate(rewrites, pattern):
                 match["rewrite"] = sentence
+    found.extend(ahad)
     found.extend(wahid)
     found.extend(find_hunak_matches(rules, whitelist, tokens, disambiguated, token_spans))
     found.extend(find_yujad_matches(rules, whitelist, tokens, disambiguated, token_spans))

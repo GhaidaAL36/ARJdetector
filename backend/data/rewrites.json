@@ -20,6 +20,10 @@
     "wahid_joined_ka": {
       "correct": 27,
       "judged": 27
+    },
+    "ahad_predicate": {
+      "correct": 50,
+      "judged": 50
     }
   }
 }
