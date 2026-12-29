@@ -170,3 +170,24 @@ COPULA_TAUDD_SURFACES = frozenset(
 WAHID_BLOCKING_PREV = frozenset(
     {"بعد", "قبل", "خلال", "بين", "عند", "لدى", "ضمن", "مع", "مجرد"}
 )
+
+# --- «بشكل» + adjective as an adverb (v7.3) ---
+
+BSHAKL_TRIGGERS = frozenset({"بشكل", "وبشكل", "فبشكل"})
+
+#: end in ي but are not nisba: «بشكل قوي» is not «قويا»
+NON_NISBA = frozenset({"قوي", "ذكي", "غني", "نقي", "جلي", "خفي", "سوي", "شهي", "بهي"})
+
+#: «واسع النطاق», «أحادي الجانب»: the next word belongs to the adjective
+IDAFA_ADJECTIVES = frozenset(
+    {"واسع", "أحادي", "احادي", "ثنائي", "ثلاثي", "متعدد", "شديد", "بالغ", "طويل"}
+)
+
+#: fit right after a verb only: «فهم المرض أفضل» reads as another sentence
+AFAL_ADVERBS = frozenset(
+    {"أفضل", "أسرع", "أقل", "أوسع", "أقوى", "أعمق", "أسهل", "أبطأ", "أسوأ"}
+)
+
+DEGREE_WORDS = frozenset({"جدا", "للغاية", "نسبيا"})
+
+CHAIN_WORDS = frozenset({"أو", "او", "ثم", "،", ",", "و"})

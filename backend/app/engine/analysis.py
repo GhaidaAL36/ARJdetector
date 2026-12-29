@@ -94,3 +94,8 @@ def has_noun_reading(word):
 def has_verb_reading(word):
     """The mirror case: «شذ» is tagged `noun` in «هناك من شذ عن ذلك»."""
     return _has_bare_reading(word, ("verb",))
+
+
+def has_adjective_reading(word):
+    """For «رسمي وعلني»: is the word after the و possibly an adjective?"""
+    return _has_bare_reading(word, ("adj",))

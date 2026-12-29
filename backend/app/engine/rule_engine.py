@@ -85,6 +85,7 @@ from app.engine.rewrite import (
     is_accurate,
     is_predicate,
     propose_ahad,
+    propose_bshakl,
     propose_wahid,
     token_window,
 )
@@ -876,7 +877,16 @@ def analyze(path, whitelist_path, text, rewrites_path=None):
     disambiguated = get_pos_and_pattern_in_context(tokens)
     token_spans = align_tokens(text, tokens)
 
+    rewrites = reader(rewrites_path) if rewrites_path else {}
+
     found = find_bshakl_matches(rules, whitelist, tokens, disambiguated, token_spans)
+    for index, match in found:
+        pattern, sentence = propose_bshakl(
+            text, tokens, disambiguated, token_spans, index,
+            next_target_index(tokens, index), rewrites.get("bshakl_adverbs", {}),
+        )
+        if is_accurate(rewrites, pattern):
+            match["rewrite"] = sentence
     found.extend(find_tam_matches(rules, whitelist, tokens, disambiguated, token_spans))
     found.extend(find_qam_matches(rules, whitelist, tokens, disambiguated, token_spans))
     found.extend(find_qabl_matches(rules, whitelist, tokens, disambiguated, token_spans))
@@ -889,7 +899,6 @@ def analyze(path, whitelist_path, text, rewrites_path=None):
     )
     wahid = find_wahid_matches(rules, whitelist, tokens, disambiguated, token_spans)
     if ahad or wahid:
-        rewrites = reader(rewrites_path) if rewrites_path else {}
         for index, match in ahad:
             noun_index = index + len(match["flagged_phrase"].split()) - 1
             pattern, sentence = propose_ahad(
