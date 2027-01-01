@@ -85,6 +85,7 @@ from app.engine.rewrite import (
     is_accurate,
     is_predicate,
     propose_ahad,
+    propose_akthar,
     propose_bshakl,
     propose_wahid,
     token_window,
@@ -890,10 +891,19 @@ def analyze(path, whitelist_path, text, rewrites_path=None):
     found.extend(find_tam_matches(rules, whitelist, tokens, disambiguated, token_spans))
     found.extend(find_qam_matches(rules, whitelist, tokens, disambiguated, token_spans))
     found.extend(find_qabl_matches(rules, whitelist, tokens, disambiguated, token_spans))
-    found.extend(find_akthar_matches(rules, whitelist, tokens, disambiguated, token_spans))
-    found.extend(
+    akthar = find_akthar_matches(rules, whitelist, tokens, disambiguated, token_spans)
+    akthar.extend(
         find_akthar_tamyiz_matches(rules, whitelist, tokens, disambiguated, token_spans)
     )
+    for index, match in akthar:
+        target = index + len(match["flagged_phrase"].split()) - 1
+        pattern, sentence = propose_akthar(
+            text, tokens, disambiguated, token_spans, index, target,
+            rewrites.get("akthar_afal", {}),
+        )
+        if is_accurate(rewrites, pattern):
+            match["rewrite"] = sentence
+    found.extend(akthar)
     ahad = find_ahad_matches(
         rules, whitelist, tokens, disambiguated, token_spans, text
     )
